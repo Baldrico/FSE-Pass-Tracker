@@ -311,4 +311,62 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(Object.keys(rawSources).length).toBeGreaterThan(5);
     expect(offenders).toEqual([]);
   });
+
+  it('shows an error alert when one-tap Log Visit Today fails instead of failing silently', async () => {
+    const user = userEvent.setup();
+    const failingService: IDataService = {
+      ...dataService,
+      logVisit: async () => {
+        throw new Error('Pass is now Parked — use Log Unpark Visit.');
+      },
+    };
+    render(<App dataService={failingService} />);
+
+    const stnHeading = await screen.findByRole('heading', {
+      name: /London Stansted \(STN\) Airside Pass/i,
+    });
+    const stnCard = stnHeading.closest('article')!;
+    await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+
+    const alert = await screen.findByRole('alert');
+    expect(alert).toHaveTextContent(/Pass is now Parked/i);
+  });
+
+  it('applies airport/status filters in RRC Grid view and opens RenewModal for FixedExpiry airport passes', async () => {
+    const user = userEvent.setup();
+    await dataService.createTimer(
+      {
+        title: 'Newcastle (NCL) Fixed Expiry Badge',
+        category: 'Airport Pass',
+        airportCode: 'NCL',
+        airportName: 'Newcastle',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 365,
+        warningDays: 30,
+        expiryDate: addDays(todayIso(), 20),
+      },
+      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+    );
+
+    render(<App dataService={dataService} />);
+    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+
+    // Filter to NCL only — grid should only show the NCL airport column header
+    await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'NCL');
+    const grid = screen.getByTestId('airport-fse-grid');
+    expect(within(grid).getByText('NCL')).toBeInTheDocument();
+    expect(within(grid).queryByText('LHR')).not.toBeInTheDocument();
+
+    // Click Alice's FixedExpiry NCL badge -> should open Renew Compliance Timer modal
+    const aliceRow = within(grid).getByText('Alice Carter').closest('tr')!;
+    const cellBtn = within(aliceRow).getByRole('button');
+    await user.click(cellBtn);
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText(/Renew Compliance Timer/i)).toBeInTheDocument();
+  });
 });

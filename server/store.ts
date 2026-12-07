@@ -34,6 +34,32 @@ export class NotFoundError extends Error {
   }
 }
 
+const VALID_CATEGORIES = new Set(['Airport Pass', 'Vehicle', 'Training', 'Other']);
+const VALID_MODES = new Set(['Inactivity', 'FixedExpiry']);
+
+function assertValidCategory(category: unknown): void {
+  if (typeof category !== 'string' || !VALID_CATEGORIES.has(category)) {
+    throw new DomainValidationError(
+      `Invalid category: "${String(category)}". Must be one of Airport Pass, Vehicle, Training, Other.`
+    );
+  }
+}
+
+function assertValidMode(mode: unknown): void {
+  if (typeof mode !== 'string' || !VALID_MODES.has(mode)) {
+    throw new DomainValidationError(
+      `Invalid mode: "${String(mode)}". Must be Inactivity or FixedExpiry.`
+    );
+  }
+}
+
+function assertValidOptionalInterval(intervalDays: unknown): void {
+  if (intervalDays === null || intervalDays === undefined) return;
+  if (typeof intervalDays !== 'number' || !Number.isInteger(intervalDays) || intervalDays <= 0) {
+    throw new DomainValidationError('intervalDays must be a positive integer when provided.');
+  }
+}
+
 export class JsonStore {
   private readonly filePath: string;
   private readonly clock: () => Date;
@@ -193,6 +219,10 @@ export class JsonStore {
       throw new DomainValidationError(`Unknown engineerId: "${input.engineerId}".`);
     }
 
+    assertValidCategory(input.category);
+    assertValidMode(input.mode);
+    assertValidOptionalInterval(input.intervalDays);
+
     const airportCode = input.airportCode ? input.airportCode.trim().toUpperCase() : null;
     const airportName = input.airportName ? input.airportName.trim() : null;
     this.assertNoDuplicateAirportPass(engineer.id, input.category, airportCode);
@@ -272,6 +302,7 @@ export class JsonStore {
     }
 
     const nextCategory = input.category ?? item.category;
+    assertValidCategory(nextCategory);
     const nextAirportCode =
       input.airportCode !== undefined
         ? input.airportCode
@@ -288,8 +319,10 @@ export class JsonStore {
     this.assertNoDuplicateAirportPass(engineer.id, nextCategory, nextAirportCode, item.id);
 
     const nextMode = input.mode ?? item.mode;
+    assertValidMode(nextMode);
     const nextIntervalDays =
       input.intervalDays !== undefined ? input.intervalDays : item.intervalDays;
+    assertValidOptionalInterval(nextIntervalDays);
     const nextWarningDays = input.warningDays ?? item.warningDays;
     if (!Number.isInteger(nextWarningDays) || nextWarningDays < 0) {
       throw new DomainValidationError('warningDays must be a non-negative integer.');

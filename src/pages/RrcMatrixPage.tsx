@@ -85,15 +85,31 @@ export function RrcMatrixPage({
       .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate));
   }, [timers, categoryFilter, airportFilter, statusFilter, search]);
 
+  const visibleAirportTemplates = useMemo(
+    () =>
+      airportFilter === 'All'
+        ? airportTemplates
+        : airportTemplates.filter((t) => t.airportCode === airportFilter),
+    [airportTemplates, airportFilter]
+  );
+
   const passLookup = useMemo(() => {
     const map = new Map<string, TrackerItemWithStatus>();
     for (const t of timers) {
-      if (t.category === 'Airport Pass' && t.airportCode) {
-        map.set(`${t.engineerId}:${t.airportCode}`, t);
+      if (t.category !== 'Airport Pass' || !t.airportCode) continue;
+      if (statusFilter === 'Live' && t.status !== 'Active' && t.status !== 'Expiring Soon') {
+        continue;
       }
+      if (statusFilter === 'Overdue' && t.status !== 'Parked' && t.status !== 'Expired') {
+        continue;
+      }
+      if (statusFilter === 'Expiring Soon' && t.status !== 'Expiring Soon') {
+        continue;
+      }
+      map.set(`${t.engineerId}:${t.airportCode}`, t);
     }
     return map;
-  }, [timers]);
+  }, [timers, statusFilter]);
 
   const filteredFsesForGrid = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -192,9 +208,11 @@ export function RrcMatrixPage({
 
           <select
             aria-label="Category Filter"
-            value={categoryFilter}
+            value={viewMode === 'grid' ? 'Airport Pass' : categoryFilter}
+            disabled={viewMode === 'grid'}
+            title={viewMode === 'grid' ? 'Airport × FSE Grid always shows Airport Passes' : undefined}
             onChange={(e) => setCategoryFilter(e.target.value as TimerCategory | 'All')}
-            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
+            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
           >
             <option value="Airport Pass">Airport Passes Only</option>
             <option value="All">All Categories</option>
@@ -327,7 +345,7 @@ export function RrcMatrixPage({
                 <th className="sticky left-0 z-10 bg-slate-50 px-3 py-2.5 text-left">
                   FSE ({filteredFsesForGrid.length})
                 </th>
-                {airportTemplates.map((tpl) => (
+                {visibleAirportTemplates.map((tpl) => (
                   <th key={tpl.airportCode} className="px-2 py-2.5 text-center whitespace-nowrap">
                     <div>{tpl.airportCode}</div>
                     <div className="text-[10px] font-normal text-slate-500">
@@ -344,14 +362,18 @@ export function RrcMatrixPage({
                     <div>{fse.name}</div>
                     <div className="text-[10px] text-slate-500">{fse.region}</div>
                   </td>
-                  {airportTemplates.map((tpl) => {
+                  {visibleAirportTemplates.map((tpl) => {
                     const pass = passLookup.get(`${fse.id}:${tpl.airportCode}`);
                     return (
                       <td key={tpl.airportCode} className="px-1.5 py-1.5 text-center">
                         {pass ? (
                           <button
                             type="button"
-                            onClick={() => onOpenVisitModal(pass)}
+                            onClick={() =>
+                              pass.mode === 'Inactivity'
+                                ? onOpenVisitModal(pass)
+                                : onOpenRenewModal(pass)
+                            }
                             title={`${fse.name} — ${pass.title} (expires ${pass.effectiveExpiryDate})`}
                             className="inline-flex cursor-pointer items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-500"
                           >

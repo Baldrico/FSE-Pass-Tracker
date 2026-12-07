@@ -188,4 +188,39 @@ describe('Express REST API', () => {
     expect(renewalEntry?.activityDate).toBe('2026-12-06');
     expect(renewalEntry?.loggedTimestamp.slice(0, 10)).toBe('2026-12-07');
   });
+
+  it('rejects invalid category, invalid mode, and non-positive/non-integer FixedExpiry intervalDays with 400', async () => {
+    const app = createApp(store);
+
+    const badMode = await request(app).post('/api/timers').send({
+      title: 'Bad Mode Timer',
+      category: 'Other',
+      engineerId: 'fse-alice',
+      mode: 'BogusMode',
+      warningDays: 14,
+      expiryDate: '2027-01-01',
+    });
+    expect(badMode.status).toBe(400);
+
+    const badCat = await request(app).post('/api/timers').send({
+      title: 'Bad Category Timer',
+      category: 'Spaceship',
+      engineerId: 'fse-alice',
+      mode: 'FixedExpiry',
+      warningDays: 14,
+      expiryDate: '2027-01-01',
+    });
+    expect(badCat.status).toBe(400);
+
+    const badInterval = await request(app).post('/api/timers').send({
+      title: 'Bad Fixed Interval',
+      category: 'Vehicle',
+      engineerId: 'fse-alice',
+      mode: 'FixedExpiry',
+      intervalDays: 12.5,
+      warningDays: 14,
+      expiryDate: '2027-01-01',
+    });
+    expect(badInterval.status).toBe(400);
+  });
 });

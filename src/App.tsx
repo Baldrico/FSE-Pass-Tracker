@@ -40,6 +40,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
@@ -103,13 +104,18 @@ export function App({ dataService = apiDataService }: AppProps) {
   );
 
   const handleLogVisitToday = async (item: TrackerItemWithStatus) => {
-    await dataService.logVisit(
-      item.id,
-      { activityDate: todayIso(), notes: 'One-tap visit logged today' },
-      actor
-    );
-    await refreshData();
-    showToast(`Logged today's visit for ${item.title}`);
+    setActionError(null);
+    try {
+      await dataService.logVisit(
+        item.id,
+        { activityDate: todayIso(), notes: 'One-tap visit logged today' },
+        actor
+      );
+      await refreshData();
+      showToast(`Logged today's visit for ${item.title}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to log visit.');
+    }
   };
 
   const handleSubmitVisitModal = async (input: LogVisitInput) => {
@@ -179,6 +185,22 @@ export function App({ dataService = apiDataService }: AppProps) {
       />
 
       <main className="mx-auto max-w-7xl px-4 py-6">
+        {actionError && (
+          <div
+            role="alert"
+            className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-900 shadow-sm"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="ml-4 text-xs font-semibold text-red-700 underline hover:text-red-900"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
         {toast && (
           <div
             role="status"
