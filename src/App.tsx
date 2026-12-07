@@ -49,9 +49,14 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
   const [theme, setTheme] = useState<ThemeMode>(() => {
+    let saved: string | null = null;
     try {
-      const saved = localStorage.getItem('fse-theme');
-      if (saved === 'dark' || saved === 'light') return saved;
+      saved = localStorage.getItem('fse-theme');
+    } catch {
+      // ignore storage errors and fall through to matchMedia
+    }
+    if (saved === 'dark' || saved === 'light') return saved;
+    try {
       if (
         typeof window !== 'undefined' &&
         typeof window.matchMedia === 'function' &&
@@ -60,7 +65,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         return 'dark';
       }
     } catch {
-      // ignore storage errors
+      // ignore matchMedia errors
     }
     return 'light';
   });

@@ -11,8 +11,11 @@
     />
     <script>
       (function () {
+        var saved = null;
         try {
-          var saved = localStorage.getItem('fse-theme');
+          saved = localStorage.getItem('fse-theme');
+        } catch (e) {}
+        try {
           var prefersDark =
             window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
           if (saved === 'dark' || (!saved && prefersDark)) {

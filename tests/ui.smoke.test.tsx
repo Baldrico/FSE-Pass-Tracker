@@ -1,6 +1,8 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeedStore } from '../server/seed';
 import { App } from '../src/App';
 import {
@@ -491,5 +493,43 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     } finally {
       window.matchMedia = origMatchMedia;
     }
+  });
+
+  it('falls back to prefers-color-scheme dark even when localStorage throws SecurityError', async () => {
+    document.documentElement.classList.remove('dark');
+    const origMatchMedia = window.matchMedia;
+    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('Blocked', 'SecurityError');
+    });
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('dark'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      render(<App dataService={dataService} />);
+      await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+    } finally {
+      getItemSpy.mockRestore();
+      setItemSpy.mockRestore();
+      window.matchMedia = origMatchMedia;
+    }
+  });
+
+  it('defines dark-mode contrast overrides for red-700 error text and slate hover controls', () => {
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8');
+    expect(css).toContain('.dark .text-red-700');
+    expect(css).toContain('.dark .hover\\:text-slate-700:hover');
+    expect(css).toContain('.dark .hover\\:text-slate-600:hover');
   });
 });

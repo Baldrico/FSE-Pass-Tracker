@@ -125,8 +125,18 @@
 }
 
 .dark .text-red-900,
-.dark .text-red-800 {
+.dark .text-red-800,
+.dark .text-red-700 {
   color: #fecaca;
+}
+
+.dark .hover\:text-slate-900:hover,
+.dark .hover\:text-slate-700:hover {
+  color: #f1f5f9;
+}
+
+.dark .hover\:text-slate-600:hover {
+  color: #cbd5e1;
 }
 
 .dark .text-rose-900,
