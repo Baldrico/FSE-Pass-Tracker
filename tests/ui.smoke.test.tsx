@@ -203,7 +203,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     dataService = createInMemoryDataService();
   });
 
-  it('renders Alice Carter timers with all 6 visual urgency tiers including flashing PARKS TODAY', async () => {
+  it('renders Alice Carter timers with all 6 visual urgency tiers and dark-red pulsing on both 0d and overdue', async () => {
     render(<App dataService={dataService} />);
 
     await waitFor(() => {
@@ -213,15 +213,29 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('fse-alice');
 
-    expect(document.querySelector('[data-urgency="green"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-urgency="yellow"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-urgency="orange"]')).toBeInTheDocument();
-    expect(document.querySelector('[data-urgency="red"]')).toBeInTheDocument();
+    const green = document.querySelector('[data-urgency="green"]');
+    const yellow = document.querySelector('[data-urgency="yellow"]');
+    const orange = document.querySelector('[data-urgency="orange"]');
+    const red = document.querySelector('[data-urgency="red"]');
     const flashing = document.querySelector('[data-urgency="flashing"]');
+    const overdue = document.querySelector('[data-urgency="overdue"]');
+
+    expect(green).toBeInTheDocument();
+    expect(yellow?.textContent).toMatch(/Warning · 16d left/i);
+    expect(orange?.textContent).toMatch(/Soon · 8d left/i);
+    expect(red?.textContent).toMatch(/Urgent · 2d left/i);
+
     expect(flashing).toBeInTheDocument();
-    expect(flashing).toHaveClass('urgency-flashing');
+    expect(flashing).toHaveClass('urgency-pulsing');
     expect(flashing?.textContent).toMatch(/PARKS TODAY/i);
-    expect(document.querySelector('[data-urgency="overdue"]')).toBeInTheDocument();
+    const bhxCard = flashing!.closest('article')!;
+    expect(within(bhxCard).getByRole('button', { name: /Log Visit Today/i })).toBeInTheDocument();
+
+    expect(overdue).toBeInTheDocument();
+    expect(overdue).toHaveClass('urgency-pulsing');
+    expect(overdue?.textContent).toMatch(/PARKED · 8d ago/i);
+    const manCard = overdue!.closest('article')!;
+    expect(within(manCard).getByRole('button', { name: /Log Unpark Visit/i })).toBeInTheDocument();
   });
 
   it('allows one-tap Log Visit Today to reset an expiring pass to Active (green)', async () => {
@@ -431,5 +445,51 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await waitFor(() => {
       expect(within(manageDialog).queryByText('Dave Evans')).not.toBeInTheDocument();
     });
+  });
+
+  it('toggles between light and dark mode and persists the preference', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-theme');
+    document.documentElement.classList.remove('dark');
+
+    render(<App dataService={dataService} />);
+    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /Switch to dark mode/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+    expect(localStorage.getItem('fse-theme')).toBe('dark');
+
+    await user.click(screen.getByRole('button', { name: /Switch to light mode/i }));
+    expect(document.documentElement.classList.contains('dark')).toBe(false);
+    expect(localStorage.getItem('fse-theme')).toBe('light');
+  });
+
+  it('defaults to dark mode when OS prefers-color-scheme is dark and no saved theme exists', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-theme');
+    document.documentElement.classList.remove('dark');
+    const origMatchMedia = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes('dark'),
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+
+    try {
+      render(<App dataService={dataService} />);
+      await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+      expect(document.documentElement.classList.contains('dark')).toBe(true);
+
+      await user.click(screen.getByRole('button', { name: /Switch to light mode/i }));
+      expect(document.documentElement.classList.contains('dark')).toBe(false);
+      expect(localStorage.getItem('fse-theme')).toBe('light');
+    } finally {
+      window.matchMedia = origMatchMedia;
+    }
   });
 });

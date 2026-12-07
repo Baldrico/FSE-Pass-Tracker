@@ -9,6 +9,18 @@
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f172a'/%3E%3Crect x='14' y='16' width='36' height='32' rx='6' fill='%2310b981'/%3E%3Ccircle cx='26' cy='29' r='5' fill='%23ffffff'/%3E%3Crect x='34' y='25' width='11' height='3' rx='1.5' fill='%23ffffff'/%3E%3Crect x='34' y='31' width='9' height='3' rx='1.5' fill='%23d1fae5'/%3E%3Crect x='20' y='39' width='24' height='3' rx='1.5' fill='%23064e3b'/%3E%3C/svg%3E"
     />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem('fse-theme');
+          var prefersDark =
+            window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          if (saved === 'dark' || (!saved && prefersDark)) {
+            document.documentElement.classList.add('dark');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-slate-50 text-slate-900 antialiased">
     <div id="root"></div>

@@ -152,7 +152,7 @@ export function MyTimersPage({
             onClick={() => setCategoryTab(tab.id)}
             className={`min-h-[40px] rounded-full px-4 py-1.5 text-sm font-medium transition ${
               categoryTab === tab.id
-                ? 'bg-slate-900 text-white shadow-sm'
+                ? 'bg-slate-900 text-white shadow-sm dark:bg-emerald-600 dark:text-white'
                 : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
             }`}
           >
@@ -175,7 +175,7 @@ export function MyTimersPage({
               item.urgencyTier === 'flashing'
                 ? 'border-red-600 ring-2 ring-red-500/30'
                 : item.urgencyTier === 'overdue'
-                  ? 'border-rose-300 bg-rose-50/30'
+                  ? 'border-red-700 bg-rose-50/30 ring-2 ring-red-600/25'
                   : item.urgencyTier === 'red'
                     ? 'border-red-300'
                     : item.urgencyTier === 'orange'

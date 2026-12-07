@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
-import { TopBar, type AppTab } from './components/TopBar';
+import { TopBar, type AppTab, type ThemeMode } from './components/TopBar';
 import { VisitModal } from './components/VisitModal';
 import { todayIso } from './domain/statusEngine';
 import { ActivityLogPage } from './pages/ActivityLogPage';
@@ -48,6 +48,31 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
+  const [theme, setTheme] = useState<ThemeMode>(() => {
+    try {
+      const saved = localStorage.getItem('fse-theme');
+      if (saved === 'dark' || saved === 'light') return saved;
+      if (
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-color-scheme: dark)').matches
+      ) {
+        return 'dark';
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return 'light';
+  });
+
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', theme === 'dark');
+    try {
+      localStorage.setItem('fse-theme', theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -213,6 +238,8 @@ export function App({ dataService = apiDataService }: AppProps) {
         activeUser={activeUser}
         onUserChange={setActiveUserId}
         onOpenAddUser={() => setAddUserModalOpen(true)}
+        theme={theme}
+        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
         allTimers={timers}
       />
 

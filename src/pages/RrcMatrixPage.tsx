@@ -357,8 +357,8 @@ export function RrcMatrixPage({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredFsesForGrid.map((fse) => (
-                <tr key={fse.id} className="hover:bg-slate-50">
-                  <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-900 whitespace-nowrap">
+                <tr key={fse.id} className="group hover:bg-slate-50">
+                  <td className="sticky left-0 z-10 bg-white px-3 py-2 font-medium text-slate-900 whitespace-nowrap group-hover:bg-slate-50 dark:group-hover:bg-slate-800">
                     <div>{fse.name}</div>
                     <div className="text-[10px] text-slate-500">{fse.region}</div>
                   </td>

@@ -10,8 +10,8 @@ const TIER_CLASSES: Record<UrgencyTier, string> = {
   yellow: 'bg-yellow-400 text-slate-950 border border-yellow-500',
   orange: 'bg-orange-500 text-white border border-orange-600',
   red: 'bg-red-600 text-white border border-red-700',
-  flashing: 'urgency-flashing text-white border border-red-700',
-  overdue: 'bg-rose-950 text-rose-100 border border-rose-800',
+  flashing: 'urgency-pulsing text-white border border-red-800',
+  overdue: 'urgency-pulsing text-white border border-red-800',
 };
 
 export function formatCountdownLabel(
@@ -39,9 +39,9 @@ export function formatCountdownLabel(
     case 'red':
       return `Urgent · ${daysRemaining}d left`;
     case 'orange':
-      return `1w Warning · ${daysRemaining}d left`;
+      return `Soon · ${daysRemaining}d left`;
     case 'yellow':
-      return `2w Warning · ${daysRemaining}d left`;
+      return `Warning · ${daysRemaining}d left`;
     case 'green':
     default:
       return `Active · ${daysRemaining}d left`;

@@ -1,7 +1,8 @@
-import { ClipboardList, Grid3X3, ShieldCheck, UserCheck, Users } from 'lucide-react';
+import { ClipboardList, Grid3X3, Moon, ShieldCheck, Sun, UserCheck, Users } from 'lucide-react';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
+export type ThemeMode = 'light' | 'dark';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -10,6 +11,8 @@ interface TopBarProps {
   activeUser: UserProfile;
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
+  theme: ThemeMode;
+  onToggleTheme: () => void;
   allTimers: TrackerItemWithStatus[];
 }
 
@@ -22,6 +25,8 @@ export function TopBar({
   activeUser,
   onUserChange,
   onOpenAddUser,
+  theme,
+  onToggleTheme,
   allTimers,
 }: TopBarProps) {
   const expiringSoonCount = allTimers.filter(
@@ -66,11 +71,17 @@ export function TopBar({
                 Expiring Soon: {expiringSoonCount}
               </span>
               {dueTodayCount > 0 && (
-                <span className="urgency-flashing rounded-full px-2.5 py-1 text-xs">
+                <span className="urgency-pulsing rounded-full px-2.5 py-1 text-xs">
                   Due Today: {dueTodayCount}
                 </span>
               )}
-              <span className="rounded-full bg-rose-500/20 px-2.5 py-1 font-semibold text-rose-200 ring-1 ring-rose-400/30">
+              <span
+                className={
+                  overdueCount > 0
+                    ? 'urgency-pulsing rounded-full px-2.5 py-1 text-xs'
+                    : 'rounded-full bg-slate-800 px-2.5 py-1 font-semibold text-slate-300 ring-1 ring-slate-700'
+                }
+              >
                 Parked / Expired: {overdueCount}
               </span>
             </div>
@@ -144,6 +155,19 @@ export function TopBar({
               >
                 <Users className="h-4 w-4" />
                 <span>Users</span>
+              </button>
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-200 transition hover:border-slate-500 hover:bg-slate-700 hover:text-white"
+              >
+                {theme === 'dark' ? (
+                  <Sun className="h-4 w-4 text-amber-300" />
+                ) : (
+                  <Moon className="h-4 w-4 text-slate-300" />
+                )}
               </button>
             </div>
           </div>
