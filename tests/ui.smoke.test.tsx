@@ -214,6 +214,14 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('fse-alice');
+    const optgroupLabels = Array.from(userSelect.querySelectorAll('optgroup')).map((g) => g.label);
+    expect(optgroupLabels).not.toContain('Quick Personas');
+    expect(optgroupLabels).toEqual([
+      expect.stringMatching(/^RRC Coordinators/),
+      expect.stringMatching(/^Field Service Engineers/),
+    ]);
+    const optionValues = Array.from(userSelect.options).map((o) => o.value);
+    expect(new Set(optionValues).size).toBe(optionValues.length);
 
     const green = document.querySelector('[data-urgency="green"]');
     const yellow = document.querySelector('[data-urgency="yellow"]');

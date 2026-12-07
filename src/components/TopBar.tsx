@@ -16,8 +16,6 @@ interface TopBarProps {
   allTimers: TrackerItemWithStatus[];
 }
 
-const QUICK_PERSONA_IDS = ['fse-alice', 'fse-bob', 'rrc-carol', 'rrc-dave'];
-
 export function TopBar({
   activeTab,
   onTabChange,
@@ -37,9 +35,6 @@ export function TopBar({
     (t) => t.status === 'Parked' || t.status === 'Expired'
   ).length;
 
-  const quickUsers = QUICK_PERSONA_IDS.map((id) => users.find((u) => u.id === id)).filter(
-    (u): u is UserProfile => Boolean(u)
-  );
   const rrcUsers = users.filter((u) => u.role === 'RRC');
   const fseUsers = users.filter((u) => u.role === 'FSE');
 
@@ -124,13 +119,6 @@ export function TopBar({
                 onChange={(e) => onUserChange(e.target.value)}
                 className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-medium text-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
               >
-                <optgroup label="Quick Personas">
-                  {quickUsers.map((u) => (
-                    <option key={`quick-${u.id}`} value={u.id}>
-                      {u.role}: {u.name}
-                    </option>
-                  ))}
-                </optgroup>
                 <optgroup label={`RRC Coordinators (${rrcUsers.length})`}>
                   {rrcUsers.map((u) => (
                     <option key={`rrc-${u.id}`} value={u.id}>
