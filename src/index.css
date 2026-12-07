@@ -1,1 +1,21 @@
 @import "tailwindcss";
+
+@keyframes flashRedBlack {
+  0%,
+  49% {
+    background-color: #dc2626;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px #09090b;
+  }
+  50%,
+  100% {
+    background-color: #09090b;
+    color: #ffffff;
+    box-shadow: 0 0 0 2px #dc2626;
+  }
+}
+
+.urgency-flashing {
+  animation: flashRedBlack 0.9s steps(1, end) infinite;
+  font-weight: 700;
+}
