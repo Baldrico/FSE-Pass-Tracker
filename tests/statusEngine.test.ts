@@ -21,7 +21,7 @@ const basePass: TrackerItem = {
   engineerName: 'Alice Carter',
   mode: 'Inactivity',
   intervalDays: 60,
-  warningDays: 14,
+  warningDays: 21,
   lastActivityDate: '2026-10-23',
   expiryDate: '2026-12-22',
   notes: '',
@@ -39,30 +39,42 @@ describe('statusEngine', () => {
     expect(diffDays('2026-04-30', '2026-03-01')).toBe(60);
   });
 
-  it('maps exact urgency tiers: >14 green, 14..8 yellow, 7..4 orange, 3..1 red, 0 flashing, <0 overdue', () => {
-    expect(computeUrgencyTier(15, 14)).toBe('green');
-    expect(computeUrgencyTier(14, 14)).toBe('yellow');
-    expect(computeUrgencyTier(8, 14)).toBe('yellow');
-    expect(computeUrgencyTier(7, 14)).toBe('orange');
-    expect(computeUrgencyTier(4, 14)).toBe('orange');
-    expect(computeUrgencyTier(3, 14)).toBe('red');
-    expect(computeUrgencyTier(1, 14)).toBe('red');
-    expect(computeUrgencyTier(0, 14)).toBe('flashing');
-    expect(computeUrgencyTier(-1, 14)).toBe('overdue');
+  it('maps exact urgency tiers: >21 green, 21..13 yellow, 12..6 orange, 5..1 red, 0 flashing, <0 overdue', () => {
+    expect(computeUrgencyTier(22, 21)).toBe('green');
+    expect(computeUrgencyTier(21, 21)).toBe('yellow');
+    expect(computeUrgencyTier(13, 21)).toBe('yellow');
+    expect(computeUrgencyTier(12, 21)).toBe('orange');
+    expect(computeUrgencyTier(6, 21)).toBe('orange');
+    expect(computeUrgencyTier(5, 21)).toBe('red');
+    expect(computeUrgencyTier(1, 21)).toBe('red');
+    expect(computeUrgencyTier(0, 21)).toBe('flashing');
+    expect(computeUrgencyTier(-1, 21)).toBe('overdue');
   });
 
-  it('respects extended warningDays > 14 and short warningDays < 7', () => {
+  it('respects extended warningDays > 21 and short warningDays < 12 or < 5', () => {
     expect(computeUrgencyTier(30, 30)).toBe('yellow');
     expect(computeUrgencyTier(31, 30)).toBe('green');
-    expect(computeUrgencyTier(6, 5)).toBe('green');
-    expect(computeUrgencyTier(5, 5)).toBe('orange');
+    expect(computeUrgencyTier(9, 8)).toBe('green');
+    expect(computeUrgencyTier(8, 8)).toBe('orange');
+    expect(computeUrgencyTier(4, 3)).toBe('green');
+    expect(computeUrgencyTier(3, 3)).toBe('red');
   });
 
   it('computes Active, Expiring Soon (including day 0 flashing), Parked, and Expired statuses', () => {
-    expect(computeTimerStatus(basePass, '2026-12-07')).toMatchObject({
-      daysRemaining: 15,
+    expect(computeTimerStatus(basePass, '2026-11-30')).toMatchObject({
+      daysRemaining: 22,
       status: 'Active',
       urgencyTier: 'green',
+    });
+    expect(computeTimerStatus(basePass, '2026-12-07')).toMatchObject({
+      daysRemaining: 15,
+      status: 'Expiring Soon',
+      urgencyTier: 'yellow',
+    });
+    expect(computeTimerStatus(basePass, '2026-12-17')).toMatchObject({
+      daysRemaining: 5,
+      status: 'Expiring Soon',
+      urgencyTier: 'red',
     });
     expect(computeTimerStatus(basePass, '2026-12-22')).toMatchObject({
       daysRemaining: 0,

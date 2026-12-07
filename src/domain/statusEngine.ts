@@ -65,8 +65,8 @@ export function computeUrgencyTier(daysRemaining: number, warningDays: number): 
   if (daysRemaining < 0) return 'overdue';
   if (daysRemaining === 0) return 'flashing';
   if (daysRemaining > warningDays) return 'green';
-  if (daysRemaining <= 3) return 'red';
-  if (daysRemaining <= 7) return 'orange';
+  if (daysRemaining <= 5) return 'red';
+  if (daysRemaining <= 12) return 'orange';
   return 'yellow';
 }
 

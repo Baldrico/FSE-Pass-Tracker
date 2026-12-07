@@ -21,7 +21,7 @@ All three lists use flat scalar columns—no multi-value lookup joins or nested 
 | `engineerName` | `EngineerName` | Single line of text | Yes | No | Denormalized display name (or Person field) |
 | `mode` | `TimerMode` | Choice | Yes | No | `Inactivity`, `FixedExpiry` |
 | `intervalDays` | `IntervalDays` | Number (0 dec) | No | No | Required for `Inactivity` (30/60/90); optional for `FixedExpiry` |
-| `warningDays` | `WarningDays` | Number (0 dec) | Yes | No | Default `14` for airport passes; `30`–`60` for compliance |
+| `warningDays` | `WarningDays` | Number (0 dec) | Yes | No | Default `21` for airport passes; `30`–`60` for compliance |
 | `lastActivityDate` | `LastActivityDate` | Single line of text (`YYYY-MM-DD`) or Date Only | No | No | Storing `YYYY-MM-DD` avoids tenant timezone drift |
 | `expiryDate` | `ExpiryDate` | Single line of text (`YYYY-MM-DD`) or Date Only | Yes | **Yes** | Materialized on every write so views sort server-side |
 | `notes` | `Notes` | Multiple lines of text (Plain) | No | No | Free-form notes |
@@ -168,15 +168,14 @@ SortByColumns(
 With(
     {
         daysLeft: DateDiff(Today(), DateValue(ThisItem.ExpiryDate), TimeUnit.Days),
-        warnDays: Coalesce(ThisItem.WarningDays, 14)
+        warnDays: Coalesce(ThisItem.WarningDays, 21)
     },
     If(
-        daysLeft < 0, ColorValue("#881337"),              // Overdue (Parked / Expired)
-        daysLeft = 0, If(Mod(Second(Now()), 2) = 0, ColorValue("#DC2626"), ColorValue("#09090B")), // Flashing Red/Black
-        daysLeft > warnDays, ColorValue("#059669"),       // Green (Active)
-        daysLeft <= 3, ColorValue("#DC2626"),             // Red (1..3d)
-        daysLeft <= 7, ColorValue("#EA580C"),             // Orange (4..7d)
-        ColorValue("#CA8A04")                             // Yellow (8..warningDays)
+        daysLeft <= 0, If(Mod(Second(Now()), 2) = 0, ColorValue("#DC2626"), ColorValue("#450A0A")), // Pulsing Dark Red / Red (Due Today & Overdue)
+        daysLeft > warnDays, ColorValue("#059669"),       // Green (Active, >21d)
+        daysLeft <= 5, ColorValue("#DC2626"),             // Red (1..5d)
+        daysLeft <= 12, ColorValue("#EA580C"),            // Orange (6..12d)
+        ColorValue("#CA8A04")                             // Yellow (13..warningDays)
     )
 )
 ```

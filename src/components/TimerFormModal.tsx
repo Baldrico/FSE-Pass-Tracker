@@ -60,7 +60,7 @@ export function TimerFormModal({
     existingItem?.intervalDays ?? initialTemplate?.defaultIntervalDays ?? 60
   );
   const [warningDays, setWarningDays] = useState<number>(
-    existingItem?.warningDays ?? initialTemplate?.defaultWarningDays ?? 14
+    existingItem?.warningDays ?? initialTemplate?.defaultWarningDays ?? 21
   );
   const [lastActivityDate, setLastActivityDate] = useState(
     existingItem?.lastActivityDate ?? today

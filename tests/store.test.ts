@@ -48,6 +48,13 @@ describe('JsonStore & dynamic seed', () => {
     expect(tiers.has('flashing')).toBe(true);
     expect(tiers.has('overdue')).toBe(true);
 
+    const aliceTiers = new Set<UrgencyTier>(
+      store.getTimers({ engineerId: 'fse-alice' }).map((t) => t.urgencyTier)
+    );
+    expect(aliceTiers).toEqual(
+      new Set<UrgencyTier>(['green', 'yellow', 'orange', 'red', 'flashing', 'overdue'])
+    );
+
     expect(timers.some((t) => t.status === 'Parked')).toBe(true);
     expect(timers.some((t) => t.status === 'Expired')).toBe(true);
   });

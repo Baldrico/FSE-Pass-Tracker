@@ -8,12 +8,13 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 
 - **Open Team Access (No Auth Friction):** Both FSE and RRC personas can view and update all timers. Use the top-bar **Active User** selector to switch context (`My Timers` owner + `Activity Log` attribution).
 - **Exact 6-Tier Visual Countdown System:**
-  - `> warningDays` (default `14` days for airport passes): **Green** (`Active`)
-  - `8–14` days (`<= warningDays`): **Yellow** (`2w Warning`)
-  - `4–7` days: **Orange** (`1w Warning`)
-  - `1–3` days: **Red** (`Urgent`)
-  - `0` days (expiry / park day): **Flashing Red / Black** (`PARKS TODAY` / `EXPIRES TODAY`)
-  - `< 0` days: **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
+  - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
+  - `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
+  - `6–12` days: **Orange** (`Soon`)
+  - `1–5` days: **Red** (`Urgent`)
+  - `0` days (expiry / park day): **Dark Red Pulsing Red** (`PARKS TODAY` / `EXPIRES TODAY` — still swipeable)
+  - `< 0` days: **Dark Red Pulsing Red** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
+- **Light & Dark Mode:** One-tap Sun/Moon theme switcher in the top bar with OS `prefers-color-scheme` detection and `localStorage` persistence (`fse-theme`).
 - **Parked Pass Unpark Guard:** `Parked` airport passes replace one-tap `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and the pass was swiped airside on that date (rejecting stale dates where `visitDate + intervalDays < today`).
 - **RRC Dispatch Matrix:** Filterable by Airport, Category (defaults to `Airport Pass`), Status (`Live Only`, `Expiring Soon`, `Parked / Expired`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`).
 - **Immutable Activity Log:** Records `activityDate` vs. `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transition, and notes.

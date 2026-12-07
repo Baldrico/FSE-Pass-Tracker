@@ -20,16 +20,16 @@ const AIRPORTS: Array<{
   warningDays: number;
   region: string;
 }> = [
-  { code: 'LHR', name: 'London Heathrow', intervalDays: 60, warningDays: 14, region: 'South East' },
-  { code: 'LGW', name: 'London Gatwick', intervalDays: 60, warningDays: 14, region: 'South East' },
-  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 14, region: 'North West' },
-  { code: 'STN', name: 'London Stansted', intervalDays: 60, warningDays: 14, region: 'East Anglia' },
-  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 14, region: 'Scotland' },
-  { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 14, region: 'Midlands' },
-  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 14, region: 'Scotland' },
-  { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 14, region: 'South West' },
-  { code: 'BFS', name: 'Belfast International', intervalDays: 30, warningDays: 14, region: 'Northern Ireland' },
-  { code: 'NCL', name: 'Newcastle', intervalDays: 90, warningDays: 14, region: 'North East' },
+  { code: 'LHR', name: 'London Heathrow', intervalDays: 60, warningDays: 21, region: 'South East' },
+  { code: 'LGW', name: 'London Gatwick', intervalDays: 60, warningDays: 21, region: 'South East' },
+  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21, region: 'North West' },
+  { code: 'STN', name: 'London Stansted', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
+  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 21, region: 'Midlands' },
+  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 21, region: 'South West' },
+  { code: 'BFS', name: 'Belfast International', intervalDays: 30, warningDays: 21, region: 'Northern Ireland' },
+  { code: 'NCL', name: 'Newcastle', intervalDays: 90, warningDays: 21, region: 'North East' },
 ];
 
 const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string }> = [
@@ -296,8 +296,8 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
 
   // Curated passes for Alice Carter (fse-alice) showcasing all 6 urgency tiers
   const alice = FSE_ROSTER[0];
-  addAirportPass(alice, 'LHR', 12, { notes: 'Terminal 5 baggage hall coverage' });
-  addAirportPass(alice, 'LGW', 5, { notes: 'South Terminal primary', backdatedByDays: 2 });
+  addAirportPass(alice, 'LHR', 16, { notes: 'Terminal 5 baggage hall coverage' });
+  addAirportPass(alice, 'LGW', 8, { notes: 'South Terminal primary', backdatedByDays: 2 });
   addAirportPass(alice, 'STN', 2, { notes: 'Needs swipe visit this week' });
   addAirportPass(alice, 'BHX', 0, { notes: 'Parks tonight if not swiped today' });
   addAirportPass(alice, 'MAN', -8, { notes: 'Parked while on annual leave — contact Pass Dept' });
