@@ -1,6 +1,26 @@
 export type UserRole = 'FSE' | 'RRC';
 
-export type TimerCategory = 'Airport Pass' | 'Vehicle' | 'Training' | 'Other';
+export type TimerCategory =
+  | 'Airport Pass'
+  | 'Airside Driving Permit'
+  | 'Airside Van Pass'
+  | 'Vehicle'
+  | 'Training'
+  | 'Other';
+
+export const AIRSIDE_CATEGORIES: readonly TimerCategory[] = [
+  'Airport Pass',
+  'Airside Driving Permit',
+  'Airside Van Pass',
+];
+
+export function isAirsideCategory(category: TimerCategory): boolean {
+  return (
+    category === 'Airport Pass' ||
+    category === 'Airside Driving Permit' ||
+    category === 'Airside Van Pass'
+  );
+}
 
 export type TimerMode = 'Inactivity' | 'FixedExpiry';
 
@@ -27,7 +47,7 @@ export interface UserProfile {
 export interface CreateUserInput {
   name: string;
   role: UserRole;
-  region: string;
+  region?: string;
   email: string;
 }
 

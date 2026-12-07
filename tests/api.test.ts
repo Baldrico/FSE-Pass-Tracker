@@ -47,25 +47,25 @@ describe('Express REST API', () => {
     expect(passes.length).toBeGreaterThan(50);
     expect(passes.every((p) => p.category === 'Airport Pass')).toBe(true);
 
-    // Create new airport pass for Alice at NCL (she doesn't hold NCL in seed)
+    // Create new airport pass for Alice at CWL (she doesn't hold CWL in seed)
     const createRes = await request(app)
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .set('x-actor-role', 'FSE')
       .send({
-        title: 'Newcastle (NCL) Airside Pass',
+        title: 'Cardiff (CWL) Airside Pass',
         category: 'Airport Pass',
-        airportCode: 'NCL',
-        airportName: 'Newcastle',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
         engineerId: 'fse-alice',
         mode: 'Inactivity',
-        intervalDays: 90,
-        warningDays: 14,
+        intervalDays: 60,
+        warningDays: 21,
         lastActivityDate: '2026-12-07',
       });
     expect(createRes.status).toBe(201);
-    expect(createRes.body.airportCode).toBe('NCL');
+    expect(createRes.body.airportCode).toBe('CWL');
 
     // Duplicate airport pass rejected with 400
     const dupRes = await request(app)
@@ -74,18 +74,77 @@ describe('Express REST API', () => {
       .set('x-actor-name', 'Alice Carter')
       .set('x-actor-role', 'FSE')
       .send({
-        title: 'Newcastle (NCL) Duplicate',
+        title: 'Cardiff (CWL) Duplicate',
         category: 'Airport Pass',
-        airportCode: 'NCL',
-        airportName: 'Newcastle',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
         engineerId: 'fse-alice',
         mode: 'Inactivity',
-        intervalDays: 90,
-        warningDays: 14,
+        intervalDays: 60,
+        warningDays: 21,
         lastActivityDate: '2026-12-07',
       });
     expect(dupRes.status).toBe(400);
-    expect(dupRes.body.error).toMatch(/already holds an active NCL/i);
+    expect(dupRes.body.error).toMatch(/already holds an active CWL/i);
+
+    // Same engineer CAN hold a 3-year Airside Driving Permit and 1-year Airside Van Pass at CWL
+    const adpRes = await request(app)
+      .post('/api/timers')
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter')
+      .set('x-actor-role', 'FSE')
+      .send({
+        title: 'Cardiff (CWL) Airside Driving Permit',
+        category: 'Airside Driving Permit',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 1095,
+        warningDays: 60,
+        expiryDate: '2029-12-06',
+      });
+    expect(adpRes.status).toBe(201);
+    expect(adpRes.body.category).toBe('Airside Driving Permit');
+
+    const vanRes = await request(app)
+      .post('/api/timers')
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter')
+      .set('x-actor-role', 'FSE')
+      .send({
+        title: 'Cardiff (CWL) Airside Van Pass',
+        category: 'Airside Van Pass',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 365,
+        warningDays: 30,
+        expiryDate: '2027-12-07',
+      });
+    expect(vanRes.status).toBe(201);
+    expect(vanRes.body.category).toBe('Airside Van Pass');
+
+    // Duplicate Airside Driving Permit at CWL is rejected
+    const dupAdpRes = await request(app)
+      .post('/api/timers')
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter')
+      .set('x-actor-role', 'FSE')
+      .send({
+        title: 'Cardiff (CWL) Duplicate ADP',
+        category: 'Airside Driving Permit',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 1095,
+        warningDays: 60,
+        expiryDate: '2029-12-06',
+      });
+    expect(dupAdpRes.status).toBe(400);
+    expect(dupAdpRes.body.error).toMatch(/already holds an active CWL airside driving permit/i);
   });
 
   it('handles active swipe, older backdated swipe, parked visit rejection, and confirmed unpark', async () => {
@@ -228,26 +287,26 @@ describe('Express REST API', () => {
     const app = createApp(store);
 
     const created = await request(app).post('/api/users').send({
-      name: 'Matt Thomson',
+      name: 'Alex Taylor',
       role: 'FSE',
       region: 'South East',
-      email: 'matt.thomson@fieldops.uk',
+      email: 'alex.taylor@example.test',
     });
     expect(created.status).toBe(201);
-    expect(created.body.id).toMatch(/^fse-matt-thomson/);
-    expect(created.body.name).toBe('Matt Thomson');
+    expect(created.body.id).toMatch(/^fse-alex-taylor/);
+    expect(created.body.name).toBe('Alex Taylor');
     expect(created.body.role).toBe('FSE');
 
     const list = await request(app).get('/api/users');
-    expect(list.body.some((u: { email: string }) => u.email === 'matt.thomson@fieldops.uk')).toBe(
+    expect(list.body.some((u: { email: string }) => u.email === 'alex.taylor@example.test')).toBe(
       true
     );
 
     const dup = await request(app).post('/api/users').send({
-      name: 'Matt Duplicate',
+      name: 'Alex Duplicate',
       role: 'FSE',
       region: 'South East',
-      email: 'MATT.THOMSON@fieldops.uk',
+      email: 'ALEX.TAYLOR@example.test',
     });
     expect(dup.status).toBe(400);
 
@@ -255,9 +314,25 @@ describe('Express REST API', () => {
       name: 'Bad Role',
       role: 'Admin',
       region: 'North',
-      email: 'bad@fieldops.uk',
+      email: 'bad@example.test',
     });
     expect(badRole.status).toBe(400);
+
+    const fseNoRegion = await request(app).post('/api/users').send({
+      name: 'No Region FSE',
+      role: 'FSE',
+      email: 'noregion@example.test',
+    });
+    expect(fseNoRegion.status).toBe(400);
+
+    const rrcCreated = await request(app).post('/api/users').send({
+      name: 'Sam Coordinator',
+      role: 'RRC',
+      email: 'sam.rrc@example.test',
+    });
+    expect(rrcCreated.status).toBe(201);
+    expect(rrcCreated.body.id).toMatch(/^rrc-sam-coordinator/);
+    expect(rrcCreated.body.region).toBe('');
   });
 
   it('deletes a user via DELETE /api/users/:id, archives their timers, and returns 404 for unknown user', async () => {

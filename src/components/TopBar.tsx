@@ -2,6 +2,7 @@ import { ClipboardList, Grid3X3, Moon, ShieldCheck, Sun, Users } from 'lucide-re
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
+export type SummaryPillStatus = 'Expiring Soon' | 'Due Today' | 'Overdue';
 export type ThemeMode = 'light' | 'dark';
 
 interface TopBarProps {
@@ -11,6 +12,8 @@ interface TopBarProps {
   activeUser: UserProfile;
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
+  onSummaryPillClick: (status: SummaryPillStatus) => void;
+  onResetSession: () => void;
   theme: ThemeMode;
   onToggleTheme: () => void;
   allTimers: TrackerItemWithStatus[];
@@ -23,6 +26,8 @@ export function TopBar({
   activeUser,
   onUserChange,
   onOpenAddUser,
+  onSummaryPillClick,
+  onResetSession,
   theme,
   onToggleTheme,
   allTimers,
@@ -50,7 +55,12 @@ export function TopBar({
   return (
     <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-6 gap-y-3 px-4 py-3">
-        <div className="flex items-center gap-3">
+        <button
+          type="button"
+          onClick={onResetSession}
+          title="Start fresh and choose user"
+          className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-0.5 text-left transition hover:bg-sunken"
+        >
           <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#15191e] ring-1 ring-line">
             <ShieldCheck className="h-5 w-5 text-brand" aria-hidden="true" />
           </div>
@@ -60,7 +70,7 @@ export function TopBar({
             </h1>
             <p className="text-xs text-muted">Airside passes &amp; compliance</p>
           </div>
-        </div>
+        </button>
 
         <nav className="flex flex-wrap items-center gap-1" aria-label="Main views">
           {navItems.map(({ id, label, icon: Icon }) => {
@@ -85,19 +95,36 @@ export function TopBar({
         </nav>
 
         <div className="flex flex-wrap items-center gap-1.5 text-xs" aria-label="Status summary">
-          {overdueCount > 0 && (
-            <span className="tier-red rounded-full px-2.5 py-1 font-semibold">
-              Parked / Expired: {overdueCount}
-            </span>
-          )}
+          <button
+            type="button"
+            onClick={() => onSummaryPillClick('Overdue')}
+            title="Open Dispatch Table filtered to Parked / Expired"
+            className={
+              overdueCount > 0
+                ? 'tier-red cursor-pointer rounded-full px-2.5 py-1 font-semibold transition hover:brightness-95'
+                : 'cursor-pointer rounded-full border border-line bg-sunken px-2.5 py-1 font-semibold text-muted transition hover:bg-line/40'
+            }
+          >
+            Parked / Expired: {overdueCount}
+          </button>
           {dueTodayCount > 0 && (
-            <span className="urgency-pulsing rounded-full px-2.5 py-1">
+            <button
+              type="button"
+              onClick={() => onSummaryPillClick('Due Today')}
+              title="Open Dispatch Table filtered to Due Today"
+              className="urgency-pulsing cursor-pointer rounded-full px-2.5 py-1 transition hover:brightness-110"
+            >
               Due Today: {dueTodayCount}
-            </span>
+            </button>
           )}
-          <span className="tier-yellow rounded-full px-2.5 py-1 font-semibold">
+          <button
+            type="button"
+            onClick={() => onSummaryPillClick('Expiring Soon')}
+            title="Open Dispatch Table filtered to Expiring Soon"
+            className="tier-yellow cursor-pointer rounded-full px-2.5 py-1 font-semibold transition hover:brightness-95"
+          >
             Expiring Soon: {expiringSoonCount}
-          </span>
+          </button>
         </div>
 
         <div className="ml-auto flex flex-wrap items-center gap-2">
@@ -117,7 +144,7 @@ export function TopBar({
             <optgroup label={`RRC Coordinators (${rrcUsers.length})`}>
               {rrcUsers.map((u) => (
                 <option key={`rrc-${u.id}`} value={u.id}>
-                  RRC: {u.name} ({u.region})
+                  RRC: {u.name}
                 </option>
               ))}
             </optgroup>

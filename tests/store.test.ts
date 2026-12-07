@@ -23,7 +23,7 @@ describe('JsonStore & dynamic seed', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('auto-seeds when store.json does not exist with 30 FSEs, 4 RRC, 13 templates, and all 6 urgency tiers', () => {
+  it('auto-seeds when store.json does not exist with 30 FSEs, 4 RRC, 23 templates, and all 6 urgency tiers', () => {
     expect(fs.existsSync(storePath)).toBe(false);
     const store = new JsonStore(storePath, fixedNow);
 
@@ -33,9 +33,11 @@ describe('JsonStore & dynamic seed', () => {
     expect(users.filter((u) => u.role === 'RRC')).toHaveLength(4);
 
     const templates = store.getTemplates();
-    expect(templates).toHaveLength(13);
-    expect(templates.filter((t) => t.category === 'Airport Pass')).toHaveLength(10);
-    expect(templates.filter((t) => t.category !== 'Airport Pass')).toHaveLength(3);
+    expect(templates).toHaveLength(23);
+    expect(templates.filter((t) => t.category === 'Airport Pass')).toHaveLength(18);
+    expect(templates.filter((t) => t.category === 'Airside Driving Permit')).toHaveLength(1);
+    expect(templates.filter((t) => t.category === 'Airside Van Pass')).toHaveLength(1);
+    expect(templates.filter((t) => t.category !== 'Airport Pass')).toHaveLength(5);
 
     const timers = store.getTimers();
     expect(timers.length).toBeGreaterThanOrEqual(110);

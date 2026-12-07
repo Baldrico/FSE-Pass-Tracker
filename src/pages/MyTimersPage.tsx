@@ -1,17 +1,24 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck,
+  Car,
   Clock,
   GraduationCap,
   Pencil,
   Plus,
   RefreshCw,
   Truck,
+  UserCheck,
   Wrench,
 } from 'lucide-react';
 import { StatusBadge, TIER_BAR_CLASSES } from '../components/StatusBadge';
-import type { TrackerItemWithStatus, UrgencyTier, UserProfile } from '../types/tracker';
+import {
+  isAirsideCategory,
+  type TrackerItemWithStatus,
+  type UrgencyTier,
+  type UserProfile,
+} from '../types/tracker';
 
 interface MyTimersPageProps {
   activeUser: UserProfile;
@@ -46,18 +53,37 @@ const GROUPS: Array<{ id: GroupId; title: string; tiers: UrgencyTier[]; tone: st
 const btnBase =
   'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm transition disabled:opacity-50';
 const btnPrimary = `${btnBase} bg-primary font-semibold text-primary-fg hover:bg-primary-hover`;
+const btnConfirm = `${btnBase} bg-amber-600 font-semibold text-white hover:bg-amber-700`;
 const btnDanger = `${btnBase} bg-danger font-semibold text-danger-fg hover:bg-danger-hover`;
 const btnGhost = `${btnBase} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`;
 
 function CodeTile({ item }: { item: TrackerItemWithStatus }) {
   const Icon =
-    item.category === 'Vehicle' ? Truck : item.category === 'Training' ? GraduationCap : Wrench;
+    item.category === 'Airside Driving Permit'
+      ? Car
+      : item.category === 'Airside Van Pass' || item.category === 'Vehicle'
+        ? Truck
+        : item.category === 'Training'
+          ? GraduationCap
+          : Wrench;
   return (
     <div
-      className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg bg-sunken font-mono text-sm font-bold text-ink"
+      className="flex h-11 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-sunken font-mono text-sm font-bold text-ink"
       aria-hidden="true"
     >
-      {item.airportCode ?? <Icon className="h-5 w-5 text-ink-2" />}
+      {item.airportCode ? (
+        <>
+          <span>{item.airportCode}</span>
+          {item.category === 'Airside Driving Permit' && (
+            <span className="text-[9px] font-semibold tracking-wider text-muted">ADP</span>
+          )}
+          {item.category === 'Airside Van Pass' && (
+            <span className="text-[9px] font-semibold tracking-wider text-muted">VAN</span>
+          )}
+        </>
+      ) : (
+        <Icon className="h-5 w-5 text-ink-2" />
+      )}
     </div>
   );
 }
@@ -78,9 +104,14 @@ export function MyTimersPage({
   );
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
 
   const targetEngineerId = activeUser.role === 'FSE' ? activeUser.id : inspectedFseId;
   const targetEngineer = users.find((u) => u.id === targetEngineerId) ?? fseUsers[0];
+
+  useEffect(() => {
+    setConfirmVisitId(null);
+  }, [targetEngineerId, activeUser.id]);
 
   const owned = useMemo(
     () => timers.filter((t) => t.engineerId === targetEngineerId),
@@ -90,8 +121,8 @@ export function MyTimersPage({
   const engineerTimers = useMemo(() => {
     return owned
       .filter((t) => {
-        if (categoryTab === 'airports') return t.category === 'Airport Pass';
-        if (categoryTab === 'compliance') return t.category !== 'Airport Pass';
+        if (categoryTab === 'airports') return isAirsideCategory(t.category);
+        if (categoryTab === 'compliance') return !isAirsideCategory(t.category);
         return true;
       })
       .sort((a, b) => {
@@ -112,8 +143,8 @@ export function MyTimersPage({
       .sort((a, b) => a.daysRemaining - b.daysRemaining);
     return {
       total: owned.length,
-      airports: owned.filter((t) => t.category === 'Airport Pass').length,
-      compliance: owned.filter((t) => t.category !== 'Airport Pass').length,
+      airports: owned.filter((t) => isAirsideCategory(t.category)).length,
+      compliance: owned.filter((t) => !isAirsideCategory(t.category)).length,
       dueToday,
       overdue,
       soon,
@@ -123,6 +154,7 @@ export function MyTimersPage({
 
   const handleQuickVisit = async (item: TrackerItemWithStatus) => {
     setBusyId(item.id);
+    setConfirmVisitId(null);
     try {
       await onLogVisitToday(item);
     } finally {
@@ -135,6 +167,38 @@ export function MyTimersPage({
 
   return (
     <section className="space-y-6">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          activeUser.role === 'RRC'
+            ? 'border-line bg-sunken text-ink'
+            : 'tier-green border-line'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {activeUser.role === 'RRC' ? (
+            <span>
+              Acting as <strong>RRC: {activeUser.name}</strong> → Viewing{' '}
+              <strong>
+                {targetEngineer?.name ?? 'Engineer'}
+                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
+              </strong>
+            </span>
+          ) : (
+            <span>
+              Viewing your timers ·{' '}
+              <strong>
+                {targetEngineer?.name ?? activeUser.name}
+                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
+              </strong>
+            </span>
+          )}
+        </div>
+        <span className="text-[11px] opacity-85">
+          All visits &amp; edits here apply to <strong>{targetEngineer?.name ?? 'Engineer'}</strong>
+        </span>
+      </div>
+
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-ink">
@@ -265,7 +329,10 @@ export function MyTimersPage({
                     <div className="min-w-0 flex-[1_1_220px]">
                       <h4 className="text-[15px] font-semibold text-ink">{item.title}</h4>
                       <p className="text-[13px] text-muted">
-                        {item.category === 'Airport Pass' ? 'Airport pass' : `${item.category} · compliance`}
+                        {isAirsideCategory(item.category)
+                          ? item.category
+                          : `${item.category} · compliance`}
+                        {` · ${item.engineerName}`}
                         {item.notes ? ` · ${item.notes}` : ''}
                       </p>
                       {showBar && (
@@ -291,7 +358,13 @@ export function MyTimersPage({
                       </div>
                       <div className="w-[104px]">
                         <dt className="text-xs text-muted">
-                          {isInactivity ? (isParked ? 'Parked since' : 'Parks after') : item.status === 'Expired' ? 'Expired on' : 'Expires'}
+                          {isInactivity
+                            ? isParked
+                              ? 'Parked since'
+                              : 'Parks after'
+                            : item.status === 'Expired'
+                              ? 'Expired on'
+                              : 'Expires'}
                         </dt>
                         <dd className="font-mono text-ink">{item.effectiveExpiryDate}</dd>
                       </div>
@@ -299,21 +372,42 @@ export function MyTimersPage({
 
                     <div className="ml-auto flex flex-wrap items-center gap-2">
                       {isInactivity && !isParked && (
-                        <>
-                          <button
-                            type="button"
-                            disabled={busyId === item.id}
-                            onClick={() => handleQuickVisit(item)}
-                            className={btnPrimary}
-                          >
-                            <CalendarCheck className="h-4 w-4" aria-hidden="true" />
-                            {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
-                          </button>
-                          <button type="button" onClick={() => onOpenVisitModal(item)} className={btnGhost}>
-                            <Clock className="h-4 w-4" aria-hidden="true" />
-                            Backdate
-                          </button>
-                        </>
+                        confirmVisitId === item.id ? (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => handleQuickVisit(item)}
+                              className={btnConfirm}
+                            >
+                              <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                              {busyId === item.id ? 'Logging...' : `Confirm for ${item.engineerName}`}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmVisitId(null)}
+                              className={btnGhost}
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              disabled={busyId === item.id}
+                              onClick={() => setConfirmVisitId(item.id)}
+                              className={btnPrimary}
+                            >
+                              <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                              {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
+                            </button>
+                            <button type="button" onClick={() => onOpenVisitModal(item)} className={btnGhost}>
+                              <Clock className="h-4 w-4" aria-hidden="true" />
+                              Backdate
+                            </button>
+                          </>
+                        )
                       )}
 
                       {isInactivity && isParked && (

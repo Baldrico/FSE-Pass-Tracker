@@ -1,20 +1,22 @@
 import { useState, type FormEvent } from 'react';
-import { PlusCircle, Trash2, X } from 'lucide-react';
+import { AlertTriangle, PlusCircle, Trash2, UserCheck, X } from 'lucide-react';
 import { addDays, todayIso } from '../domain/statusEngine';
-import type {
-  CreateTimerInput,
-  TimerCategory,
-  TimerMode,
-  TimerTemplate,
-  TrackerItemWithStatus,
-  UpdateTimerInput,
-  UserProfile,
+import {
+  isAirsideCategory,
+  type CreateTimerInput,
+  type TimerCategory,
+  type TimerMode,
+  type TimerTemplate,
+  type TrackerItemWithStatus,
+  type UpdateTimerInput,
+  type UserProfile,
 } from '../types/tracker';
 
 interface TimerFormModalProps {
   existingItem?: TrackerItemWithStatus | null;
   templates: TimerTemplate[];
   users: UserProfile[];
+  activeUser?: UserProfile;
   defaultEngineerId: string;
   prefillAirportCode?: string | null;
   onClose: () => void;
@@ -27,6 +29,7 @@ export function TimerFormModal({
   existingItem,
   templates,
   users,
+  activeUser,
   defaultEngineerId,
   prefillAirportCode,
   onClose,
@@ -37,6 +40,9 @@ export function TimerFormModal({
   const today = todayIso();
   const isEdit = Boolean(existingItem);
   const fseUsers = users.filter((u) => u.role === 'FSE');
+  const airportTemplates = templates.filter(
+    (t) => t.category === 'Airport Pass' && Boolean(t.airportCode)
+  );
 
   const initialTemplate = !isEdit && prefillAirportCode
     ? templates.find((t) => t.airportCode === prefillAirportCode)
@@ -68,22 +74,90 @@ export function TimerFormModal({
   const [expiryDate, setExpiryDate] = useState(
     existingItem?.expiryDate ?? addDays(today, initialTemplate?.defaultIntervalDays ?? 365)
   );
+  const [issueDate, setIssueDate] = useState(today);
   const [notes, setNotes] = useState(existingItem?.notes ?? '');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  const buildDefaultAirsideTitle = (cat: TimerCategory, code: string, name: string): string => {
+    if (!code) {
+      if (cat === 'Airside Driving Permit') return 'Airside Driving Permit';
+      if (cat === 'Airside Van Pass') return 'Airside Van Pass';
+      return '';
+    }
+    const label = name ? `${name} (${code})` : code;
+    if (cat === 'Airside Driving Permit') return `${label} Airside Driving Permit`;
+    if (cat === 'Airside Van Pass') return `${label} Airside Van Pass`;
+    return `${label} Airside Pass`;
+  };
+
+  const handleCategoryChange = (nextCategory: TimerCategory) => {
+    setCategory(nextCategory);
+    if (isEdit) return;
+    if (nextCategory === 'Airside Driving Permit') {
+      setMode('FixedExpiry');
+      setIntervalDays(1095);
+      setWarningDays(60);
+      setExpiryDate(addDays(issueDate || today, 1095));
+      setTitle(buildDefaultAirsideTitle(nextCategory, airportCode, airportName));
+    } else if (nextCategory === 'Airside Van Pass') {
+      setMode('FixedExpiry');
+      setIntervalDays(365);
+      setWarningDays(30);
+      setExpiryDate(addDays(issueDate || today, 365));
+      setTitle(buildDefaultAirsideTitle(nextCategory, airportCode, airportName));
+    } else if (nextCategory === 'Airport Pass') {
+      const tpl = airportTemplates.find((t) => t.airportCode === airportCode);
+      setMode('Inactivity');
+      setIntervalDays(tpl?.defaultIntervalDays ?? 60);
+      setWarningDays(tpl?.defaultWarningDays ?? 21);
+      if (airportCode) {
+        setTitle(buildDefaultAirsideTitle(nextCategory, airportCode, airportName));
+      }
+    }
+  };
+
+  const handleAirportPick = (code: string) => {
+    const tpl = airportTemplates.find((t) => t.airportCode === code);
+    setAirportCode(code);
+    setAirportName(tpl?.airportName ?? '');
+    if (!isEdit && tpl) {
+      setTitle(buildDefaultAirsideTitle(category, tpl.airportCode ?? code, tpl.airportName ?? ''));
+      if (category === 'Airport Pass') {
+        setIntervalDays(tpl.defaultIntervalDays);
+        setWarningDays(tpl.defaultWarningDays);
+      }
+    }
+  };
+
+  const handleIssueDateChange = (nextIssue: string) => {
+    setIssueDate(nextIssue);
+    if (nextIssue && intervalDays > 0) {
+      setExpiryDate(addDays(nextIssue, intervalDays));
+    }
+  };
+
   const applyTemplate = (templateId: string) => {
     const tpl = templates.find((t) => t.id === templateId);
     if (!tpl) return;
-    setTitle(tpl.name);
     setCategory(tpl.category);
-    setAirportCode(tpl.airportCode ?? '');
-    setAirportName(tpl.airportName ?? '');
+    if (tpl.airportCode) {
+      setAirportCode(tpl.airportCode);
+      setAirportName(tpl.airportName ?? '');
+      setTitle(tpl.name);
+    } else if (isAirsideCategory(tpl.category) && airportCode) {
+      setTitle(buildDefaultAirsideTitle(tpl.category, airportCode, airportName));
+    } else {
+      setAirportCode('');
+      setAirportName('');
+      setTitle(tpl.name);
+    }
     setMode(tpl.mode);
     setIntervalDays(tpl.defaultIntervalDays);
     setWarningDays(tpl.defaultWarningDays);
     if (tpl.mode === 'FixedExpiry') {
-      setExpiryDate(addDays(today, tpl.defaultIntervalDays));
+      const baseDate = isAirsideCategory(tpl.category) ? issueDate || today : today;
+      setExpiryDate(addDays(baseDate, tpl.defaultIntervalDays));
     } else {
       setLastActivityDate(today);
     }
@@ -94,16 +168,22 @@ export function TimerFormModal({
     setError(null);
     setSubmitting(true);
     try {
+      const airside = isAirsideCategory(category);
       const payload = {
         title: title.trim(),
         category,
-        airportCode: category === 'Airport Pass' && airportCode.trim() ? airportCode.trim().toUpperCase() : null,
-        airportName: category === 'Airport Pass' && airportName.trim() ? airportName.trim() : null,
+        airportCode: airside && airportCode.trim() ? airportCode.trim().toUpperCase() : null,
+        airportName: airside && airportName.trim() ? airportName.trim() : null,
         engineerId,
         mode,
         intervalDays: intervalDays > 0 ? Number(intervalDays) : null,
         warningDays: Number(warningDays),
-        lastActivityDate: lastActivityDate || null,
+        lastActivityDate:
+          mode === 'Inactivity'
+            ? lastActivityDate || null
+            : !isEdit && (category === 'Airside Driving Permit' || category === 'Airside Van Pass')
+              ? issueDate || null
+              : lastActivityDate || null,
         expiryDate: mode === 'FixedExpiry' ? expiryDate : undefined,
         notes: notes.trim(),
       };
@@ -135,6 +215,10 @@ export function TimerFormModal({
     }
   };
 
+  const selectedEngineer = fseUsers.find((u) => u.id === engineerId);
+  const actingOnBehalf = Boolean(activeUser && selectedEngineer && activeUser.id !== selectedEngineer.id);
+  const isReassigning = Boolean(isEdit && existingItem && engineerId !== existingItem.engineerId);
+
   return (
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4"
@@ -161,6 +245,36 @@ export function TimerFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
+          {selectedEngineer && (
+            <div
+              className={`rounded-lg border px-3 py-2.5 text-xs ${
+                isReassigning
+                  ? 'border-amber-200 bg-amber-50 text-amber-900'
+                  : actingOnBehalf
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-900'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              }`}
+            >
+              <div className="flex items-center gap-1.5 font-semibold">
+                {isReassigning ? (
+                  <AlertTriangle className="h-4 w-4 shrink-0" />
+                ) : (
+                  <UserCheck className="h-4 w-4 shrink-0" />
+                )}
+                <span>
+                  {isReassigning && existingItem
+                    ? `Reassigning timer from ${existingItem.engineerName} to ${selectedEngineer.name}`
+                    : `Timer for: ${selectedEngineer.name} (${selectedEngineer.region})`}
+                </span>
+              </div>
+              {actingOnBehalf && activeUser && (
+                <p className="mt-0.5 opacity-85">
+                  Editing as {activeUser.name} ({activeUser.role})
+                </p>
+              )}
+            </div>
+          )}
+
           {!isEdit && (
             <div>
               <label htmlFor="template-pick" className="block text-sm font-medium text-slate-700">
@@ -236,26 +350,49 @@ export function TimerFormModal({
               <select
                 id="timer-category"
                 value={category}
-                onChange={(e) => setCategory(e.target.value as TimerCategory)}
+                onChange={(e) => handleCategoryChange(e.target.value as TimerCategory)}
                 className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
               >
                 <option value="Airport Pass">Airport Pass</option>
+                <option value="Airside Driving Permit">Airside Driving Permit (3-Year)</option>
+                <option value="Airside Van Pass">Airside Van Pass (1-Year)</option>
                 <option value="Vehicle">Vehicle</option>
                 <option value="Training">Training</option>
                 <option value="Other">Other</option>
               </select>
             </div>
 
-            {category === 'Airport Pass' && (
+            {isAirsideCategory(category) && (
               <>
+                <div className="sm:col-span-2">
+                  <label htmlFor="timer-airport-select" className="block text-sm font-medium text-slate-700">
+                    Airport / Site
+                  </label>
+                  <select
+                    id="timer-airport-select"
+                    value={airportTemplates.some((t) => t.airportCode === airportCode) ? airportCode : ''}
+                    onChange={(e) => {
+                      if (e.target.value) handleAirportPick(e.target.value);
+                    }}
+                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  >
+                    <option value="">-- Select airport or enter code below --</option>
+                    {airportTemplates.map((t) => (
+                      <option key={t.airportCode} value={t.airportCode!}>
+                        {t.airportCode} — {t.airportName}
+                      </option>
+                    ))}
+                  </select>
+                </div>
                 <div>
                   <label htmlFor="timer-airport-code" className="block text-sm font-medium text-slate-700">
-                    Airport IATA Code
+                    Airport Code
                   </label>
                   <input
                     id="timer-airport-code"
                     type="text"
                     maxLength={4}
+                    required={category !== 'Airport Pass'}
                     value={airportCode}
                     onChange={(e) => setAirportCode(e.target.value.toUpperCase())}
                     placeholder="LHR"
@@ -271,7 +408,7 @@ export function TimerFormModal({
                     type="text"
                     value={airportName}
                     onChange={(e) => setAirportName(e.target.value)}
-                    placeholder="London Heathrow"
+                    placeholder="Heathrow"
                     className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
                   />
                 </div>
@@ -338,19 +475,36 @@ export function TimerFormModal({
                 />
               </div>
             ) : (
-              <div>
-                <label htmlFor="timer-expiry" className="block text-sm font-medium text-slate-700">
-                  Expiry Date
-                </label>
-                <input
-                  id="timer-expiry"
-                  type="date"
-                  required
-                  value={expiryDate}
-                  onChange={(e) => setExpiryDate(e.target.value)}
-                  className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                />
-              </div>
+              <>
+                {!isEdit &&
+                  (category === 'Airside Driving Permit' || category === 'Airside Van Pass') && (
+                    <div>
+                      <label htmlFor="timer-issue-date" className="block text-sm font-medium text-slate-700">
+                        Pass Issue Date
+                      </label>
+                      <input
+                        id="timer-issue-date"
+                        type="date"
+                        value={issueDate}
+                        onChange={(e) => handleIssueDateChange(e.target.value)}
+                        className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                      />
+                    </div>
+                  )}
+                <div>
+                  <label htmlFor="timer-expiry" className="block text-sm font-medium text-slate-700">
+                    Expiry Date
+                  </label>
+                  <input
+                    id="timer-expiry"
+                    type="date"
+                    required
+                    value={expiryDate}
+                    onChange={(e) => setExpiryDate(e.target.value)}
+                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  />
+                </div>
+              </>
             )}
 
             <div className="sm:col-span-2">

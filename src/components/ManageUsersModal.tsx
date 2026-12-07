@@ -76,7 +76,7 @@ export function ManageUsersModal({
       await onCreate({
         name: name.trim(),
         role,
-        region: region.trim(),
+        region: role === 'RRC' ? '' : region.trim(),
         email: email.trim(),
       });
       onClose();
@@ -182,14 +182,14 @@ export function ManageUsersModal({
                 id="new-user-name"
                 type="text"
                 required
-                placeholder="e.g. Matt Thomson"
+                placeholder="Name Surname"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               />
             </div>
 
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className={role === 'FSE' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : ''}>
               <div>
                 <label
                   htmlFor="new-user-role"
@@ -208,29 +208,31 @@ export function ManageUsersModal({
                 </select>
               </div>
 
-              <div>
-                <label
-                  htmlFor="new-user-region"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Region
-                </label>
-                <input
-                  id="new-user-region"
-                  type="text"
-                  required
-                  list="existing-regions-list"
-                  placeholder="e.g. South East"
-                  value={region}
-                  onChange={(e) => setRegion(e.target.value)}
-                  className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                />
-                <datalist id="existing-regions-list">
-                  {existingRegions.map((r) => (
-                    <option key={r} value={r} />
-                  ))}
-                </datalist>
-              </div>
+              {role === 'FSE' && (
+                <div>
+                  <label
+                    htmlFor="new-user-region"
+                    className="block text-sm font-medium text-slate-700"
+                  >
+                    Region
+                  </label>
+                  <input
+                    id="new-user-region"
+                    type="text"
+                    required
+                    list="existing-regions-list"
+                    placeholder="e.g. South East"
+                    value={region}
+                    onChange={(e) => setRegion(e.target.value)}
+                    className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  />
+                  <datalist id="existing-regions-list">
+                    {existingRegions.map((r) => (
+                      <option key={r} value={r} />
+                    ))}
+                  </datalist>
+                </div>
+              )}
             </div>
 
             <div>
@@ -241,7 +243,7 @@ export function ManageUsersModal({
                 id="new-user-email"
                 type="email"
                 required
-                placeholder="name@fieldops.uk"
+                placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
@@ -319,7 +321,8 @@ export function ManageUsersModal({
                         <span className="truncate font-semibold text-slate-900">{u.name}</span>
                       </div>
                       <div className="truncate text-xs text-slate-500">
-                        {u.region} · {u.email}
+                        {u.role === 'FSE' && u.region ? `${u.region} · ` : ''}
+                        {u.email}
                         {count > 0 ? ` · ${count} timer${count === 1 ? '' : 's'}` : ''}
                       </div>
                     </div>

@@ -10,21 +10,22 @@ import {
   isValidIsoDate,
   todayIso,
 } from '../src/domain/statusEngine';
-import type {
-  ActivityActionType,
-  ActivityLogEntry,
-  ActorContext,
-  AuditFilter,
-  CreateTimerInput,
-  CreateUserInput,
-  LogVisitInput,
-  RenewTimerInput,
-  TimerFilter,
-  TimerTemplate,
-  TrackerItem,
-  TrackerItemWithStatus,
-  UpdateTimerInput,
-  UserProfile,
+import {
+  isAirsideCategory,
+  type ActivityActionType,
+  type ActivityLogEntry,
+  type ActorContext,
+  type AuditFilter,
+  type CreateTimerInput,
+  type CreateUserInput,
+  type LogVisitInput,
+  type RenewTimerInput,
+  type TimerFilter,
+  type TimerTemplate,
+  type TrackerItem,
+  type TrackerItemWithStatus,
+  type UpdateTimerInput,
+  type UserProfile,
 } from '../src/types/tracker';
 import { buildSeedStore, type StoreData } from './seed';
 
@@ -35,7 +36,14 @@ export class NotFoundError extends Error {
   }
 }
 
-const VALID_CATEGORIES = new Set(['Airport Pass', 'Vehicle', 'Training', 'Other']);
+const VALID_CATEGORIES = new Set([
+  'Airport Pass',
+  'Airside Driving Permit',
+  'Airside Van Pass',
+  'Vehicle',
+  'Training',
+  'Other',
+]);
 const VALID_MODES = new Set(['Inactivity', 'FixedExpiry']);
 
 function assertValidCategory(category: unknown): void {
@@ -111,19 +119,19 @@ export class JsonStore {
     airportCode: string | null,
     excludeItemId?: string
   ): void {
-    if (category !== 'Airport Pass' || !airportCode) return;
+    if (!isAirsideCategory(category) || !airportCode) return;
     const normalized = airportCode.trim().toUpperCase();
     const conflict = this.data.items.find(
       (item) =>
         !item.isArchived &&
         item.id !== excludeItemId &&
-        item.category === 'Airport Pass' &&
+        item.category === category &&
         item.engineerId === engineerId &&
         item.airportCode?.toUpperCase() === normalized
     );
     if (conflict) {
       throw new DomainValidationError(
-        `${conflict.engineerName} already holds an active ${normalized} airport pass ("${conflict.title}"). Edit or log a visit on the existing pass instead.`
+        `${conflict.engineerName} already holds an active ${normalized} ${category.toLowerCase()} ("${conflict.title}"). Edit or update the existing pass instead.`
       );
     }
   }
@@ -163,9 +171,10 @@ export class JsonStore {
 
   createUser(input: CreateUserInput): UserProfile {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
-    const region = typeof input.region === 'string' ? input.region.trim() : '';
     const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
     const role = input.role;
+    const region =
+      role === 'RRC' ? '' : typeof input.region === 'string' ? input.region.trim() : '';
 
     if (!name) {
       throw new DomainValidationError('Name is required.');
@@ -173,7 +182,7 @@ export class JsonStore {
     if (role !== 'FSE' && role !== 'RRC') {
       throw new DomainValidationError('Role must be FSE or RRC.');
     }
-    if (!region) {
+    if (role === 'FSE' && !region) {
       throw new DomainValidationError('Region is required.');
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {

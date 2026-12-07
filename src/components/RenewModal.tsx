@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import { RefreshCw, X } from 'lucide-react';
+import { RefreshCw, UserCheck, X } from 'lucide-react';
 import { addDays, todayIso } from '../domain/statusEngine';
-import type { RenewTimerInput, TrackerItemWithStatus } from '../types/tracker';
+import type { RenewTimerInput, TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 interface RenewModalProps {
   item: TrackerItemWithStatus;
+  activeUser?: UserProfile;
   onClose: () => void;
   onSubmit: (input: RenewTimerInput) => Promise<void>;
 }
 
-export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
+export function RenewModal({ item, activeUser, onClose, onSubmit }: RenewModalProps) {
   const today = todayIso();
   const defaultNewExpiry = addDays(today, item.intervalDays ?? 365);
+  const firstName = item.engineerName.split(' ')[0] || item.engineerName;
+  const actingOnBehalf = Boolean(activeUser && activeUser.id !== item.engineerId);
 
   const [completionDate, setCompletionDate] = useState(today);
   const [newExpiryDate, setNewExpiryDate] = useState(defaultNewExpiry);
@@ -63,10 +66,23 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          <div className="rounded-lg bg-slate-50 p-3 text-sm">
-            <p className="font-semibold text-slate-900">{item.title}</p>
-            <p className="text-xs text-slate-600">
-              Holder: {item.engineerName} · Current expiry: {item.effectiveExpiryDate}
+          <div
+            className={`rounded-lg border p-3 text-sm ${
+              actingOnBehalf
+                ? 'border-indigo-200 bg-indigo-50'
+                : 'border-emerald-200 bg-emerald-50'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
+              <UserCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Engineer: {item.engineerName}</span>
+            </div>
+            <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Current expiry: {item.effectiveExpiryDate}
+              {actingOnBehalf && activeUser
+                ? ` · Logged by ${activeUser.name} (${activeUser.role})`
+                : ''}
             </p>
           </div>
 
@@ -132,7 +148,7 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               disabled={submitting}
               className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
             >
-              {submitting ? 'Saving...' : 'Save Renewal'}
+              {submitting ? 'Saving...' : `Save Renewal for ${firstName}`}
             </button>
           </div>
         </form>
