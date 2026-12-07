@@ -1,0 +1,19 @@
+services:
+  fse-pass-tracker:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: fse-pass-tracker
+    restart: unless-stopped
+    ports:
+      - "8082:3001"
+    environment:
+      - PORT=3001
+      - DATA_PATH=/app/server/data/store.json
+    volumes:
+      - ./server/data:/app/server/data
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 512M
