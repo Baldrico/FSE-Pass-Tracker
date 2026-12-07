@@ -1,0 +1,129 @@
+// @vitest-environment node
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { JsonStore } from '../server/store';
+import { DomainValidationError } from '../src/domain/statusEngine';
+import type { ActorContext, UrgencyTier } from '../src/types/tracker';
+
+const aliceActor: ActorContext = { id: 'fse-alice', name: 'Alice Carter', role: 'FSE' };
+const fixedNow = () => new Date('2026-12-07T12:00:00.000Z');
+
+describe('JsonStore & dynamic seed', () => {
+  let tmpDir: string;
+  let storePath: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fse-pass-store-'));
+    storePath = path.join(tmpDir, 'store.json');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  it('auto-seeds when store.json does not exist with 30 FSEs, 4 RRC, 13 templates, and all 6 urgency tiers', () => {
+    expect(fs.existsSync(storePath)).toBe(false);
+    const store = new JsonStore(storePath, fixedNow);
+
+    expect(fs.existsSync(storePath)).toBe(true);
+    const users = store.getUsers();
+    expect(users.filter((u) => u.role === 'FSE')).toHaveLength(30);
+    expect(users.filter((u) => u.role === 'RRC')).toHaveLength(4);
+
+    const templates = store.getTemplates();
+    expect(templates).toHaveLength(13);
+    expect(templates.filter((t) => t.category === 'Airport Pass')).toHaveLength(10);
+    expect(templates.filter((t) => t.category !== 'Airport Pass')).toHaveLength(3);
+
+    const timers = store.getTimers();
+    expect(timers.length).toBeGreaterThanOrEqual(110);
+
+    const tiers = new Set<UrgencyTier>(timers.map((t) => t.urgencyTier));
+    expect(tiers.has('green')).toBe(true);
+    expect(tiers.has('yellow')).toBe(true);
+    expect(tiers.has('orange')).toBe(true);
+    expect(tiers.has('red')).toBe(true);
+    expect(tiers.has('flashing')).toBe(true);
+    expect(tiers.has('overdue')).toBe(true);
+
+    expect(timers.some((t) => t.status === 'Parked')).toBe(true);
+    expect(timers.some((t) => t.status === 'Expired')).toBe(true);
+  });
+
+  it('rejects duplicate active airport passes for the same engineer+airport, then allows creation after archiving', () => {
+    const store = new JsonStore(storePath, fixedNow);
+    const alicePasses = store.getTimers({ engineerId: 'fse-alice', category: 'Airport Pass' });
+    const existing = alicePasses[0];
+    expect(existing.airportCode).toBeTruthy();
+
+    expect(() =>
+      store.createTimer(
+        {
+          title: `${existing.airportName} (${existing.airportCode}) Duplicate Pass`,
+          category: 'Airport Pass',
+          airportCode: existing.airportCode,
+          airportName: existing.airportName,
+          engineerId: 'fse-alice',
+          mode: 'Inactivity',
+          intervalDays: 60,
+          warningDays: 14,
+          lastActivityDate: '2026-12-01',
+        },
+        aliceActor
+      )
+    ).toThrow(DomainValidationError);
+
+    store.archiveTimer(existing.id, aliceActor);
+
+    const recreated = store.createTimer(
+      {
+        title: `${existing.airportName} (${existing.airportCode}) Reissued Pass`,
+        category: 'Airport Pass',
+        airportCode: existing.airportCode,
+        airportName: existing.airportName,
+        engineerId: 'fse-alice',
+        mode: 'Inactivity',
+        intervalDays: 60,
+        warningDays: 14,
+        lastActivityDate: '2026-12-07',
+      },
+      aliceActor
+    );
+    expect(recreated.airportCode).toBe(existing.airportCode);
+    expect(recreated.status).toBe('Active');
+  });
+
+  it('handles 10 parallel logVisit mutations without corrupting JSON and records 10 distinct audit entries', async () => {
+    const store = new JsonStore(storePath, fixedNow);
+    const activePasses = store
+      .getTimers({ category: 'Airport Pass', status: 'Live' })
+      .slice(0, 10);
+    expect(activePasses).toHaveLength(10);
+
+    const beforeAuditCount = store.getAuditLog().length;
+
+    await Promise.all(
+      activePasses.map((pass, idx) =>
+        Promise.resolve().then(() =>
+          store.logVisit(
+            pass.id,
+            { activityDate: '2026-12-07', notes: `Parallel swipe #${idx + 1}` },
+            aliceActor
+          )
+        )
+      )
+    );
+
+    const rawOnDisk = fs.readFileSync(storePath, 'utf8');
+    const parsed = JSON.parse(rawOnDisk) as { auditLog: unknown[] };
+    expect(parsed.auditLog.length).toBe(beforeAuditCount + 10);
+
+    const freshReader = new JsonStore(storePath, fixedNow);
+    const recentAudits = freshReader
+      .getAuditLog()
+      .filter((e) => e.notes.startsWith('Parallel swipe #'));
+    expect(recentAudits).toHaveLength(10);
+  });
+});
