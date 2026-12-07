@@ -48,7 +48,7 @@ export function TopBar({
     'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink transition hover:bg-sunken';
 
   return (
-    <header className="sticky top-0 z-30 border-b border-line bg-surface/95 backdrop-blur">
+    <header className="sticky top-0 z-30 border-t-[3px] border-t-primary border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <button
@@ -57,7 +57,7 @@ export function TopBar({
             title="Start fresh and choose user"
             className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-0.5 text-left transition hover:bg-sunken"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-[#15191e] ring-1 ring-line">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary ring-1 ring-line">
               <ShieldCheck className="h-5 w-5 text-brand" aria-hidden="true" />
             </div>
             <div>

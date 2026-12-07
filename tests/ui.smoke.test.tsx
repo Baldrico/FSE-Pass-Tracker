@@ -529,8 +529,9 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8');
     expect(css).toContain('color-scheme: light dark;');
     expect(css).toContain('@media (prefers-color-scheme: dark)');
-    expect(css).toContain('--canvas: #f4f5f2;');
-    expect(css).toContain('--canvas: #0e1216;');
+    expect(css).toContain('--canvas: #edf3f7;');
+    expect(css).toContain('--canvas: #121a21;');
+    expect(css).toContain('--primary: #1f4e78;');
     expect(css).toContain('.text-red-700');
   });
 
