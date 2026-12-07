@@ -15,11 +15,13 @@ import type {
   ActorContext,
   AuditFilter,
   CreateTimerInput,
+  CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
   TimerFilter,
   TrackerItem,
   UpdateTimerInput,
+  UserProfile,
 } from '../src/types/tracker';
 
 function createInMemoryDataService(): IDataService {
@@ -29,6 +31,18 @@ function createInMemoryDataService(): IDataService {
 
   return {
     getUsers: async () => [...data.users],
+    createUser: async (input: CreateUserInput) => {
+      const slug = input.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
+      const user: UserProfile = {
+        id: `${input.role === 'RRC' ? 'rrc' : 'fse'}-${slug}`,
+        name: input.name.trim(),
+        role: input.role,
+        region: input.region.trim(),
+        email: input.email.trim().toLowerCase(),
+      };
+      data.users.push(user);
+      return user;
+    },
     getTemplates: async () => [...data.templates],
     getTimers: async (filters: TimerFilter = {}) =>
       data.items
@@ -368,5 +382,27 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText(/Renew Compliance Timer/i)).toBeInTheDocument();
+  });
+
+  it('allows adding a new user via the TopBar + User modal and selects them immediately', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /Add User/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    await user.type(within(dialog).getByLabelText(/Full Name/i), 'Matt Thomson');
+    await user.selectOptions(within(dialog).getByLabelText(/Role/i), 'FSE');
+    await user.type(within(dialog).getByLabelText(/Region/i), 'South East');
+    await user.type(within(dialog).getByLabelText(/Email/i), 'matt.thomson@fieldops.uk');
+    await user.click(within(dialog).getByRole('button', { name: /^Add User$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
+    expect(userSelect.value).toMatch(/^fse-matt-thomson/);
   });
 });

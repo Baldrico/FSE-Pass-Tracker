@@ -16,6 +16,7 @@ import type {
   ActorContext,
   AuditFilter,
   CreateTimerInput,
+  CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
   TimerFilter,
@@ -158,6 +159,46 @@ export class JsonStore {
 
   getUsers(): UserProfile[] {
     return [...this.data.users];
+  }
+
+  createUser(input: CreateUserInput): UserProfile {
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const region = typeof input.region === 'string' ? input.region.trim() : '';
+    const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
+    const role = input.role;
+
+    if (!name) {
+      throw new DomainValidationError('Name is required.');
+    }
+    if (role !== 'FSE' && role !== 'RRC') {
+      throw new DomainValidationError('Role must be FSE or RRC.');
+    }
+    if (!region) {
+      throw new DomainValidationError('Region is required.');
+    }
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      throw new DomainValidationError('A valid email address is required.');
+    }
+    if (this.data.users.some((u) => u.email.toLowerCase() === email)) {
+      throw new DomainValidationError(`A user with email "${email}" already exists.`);
+    }
+
+    const prefix = role === 'RRC' ? 'rrc' : 'fse';
+    const slug =
+      name
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'user';
+    let id = `${prefix}-${slug}`;
+    let suffix = 2;
+    while (this.data.users.some((u) => u.id === id)) {
+      id = `${prefix}-${slug}-${suffix++}`;
+    }
+
+    const user: UserProfile = { id, name, role, region, email };
+    this.data.users.push(user);
+    this.persist(this.data);
+    return user;
   }
 
   getTemplates(): TimerTemplate[] {

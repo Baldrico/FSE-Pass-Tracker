@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AddUserModal } from './components/AddUserModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
 import { TopBar, type AppTab } from './components/TopBar';
@@ -12,6 +13,7 @@ import type {
   ActivityLogEntry,
   ActorContext,
   CreateTimerInput,
+  CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
   TimerTemplate,
@@ -45,6 +47,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
+  const [addUserModalOpen, setAddUserModalOpen] = useState(false);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -154,6 +157,19 @@ export function App({ dataService = apiDataService }: AppProps) {
     showToast('Timer archived');
   };
 
+  const handleCreateUser = async (input: CreateUserInput) => {
+    const created = await dataService.createUser(input);
+    const updatedUsers = await dataService.getUsers();
+    setUsers(updatedUsers);
+    setActiveUserId(created.id);
+    showToast(`Added ${created.name} (${created.role})`);
+  };
+
+  const existingRegions = useMemo(
+    () => Array.from(new Set(users.map((u) => u.region))).sort(),
+    [users]
+  );
+
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
@@ -181,6 +197,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         users={users}
         activeUser={activeUser}
         onUserChange={setActiveUserId}
+        onOpenAddUser={() => setAddUserModalOpen(true)}
         allTimers={timers}
       />
 
@@ -280,6 +297,14 @@ export function App({ dataService = apiDataService }: AppProps) {
           onCreate={handleCreateTimer}
           onUpdate={handleUpdateTimer}
           onArchive={handleArchiveTimer}
+        />
+      )}
+
+      {addUserModalOpen && (
+        <AddUserModal
+          existingRegions={existingRegions}
+          onClose={() => setAddUserModalOpen(false)}
+          onSubmit={handleCreateUser}
         />
       )}
     </div>

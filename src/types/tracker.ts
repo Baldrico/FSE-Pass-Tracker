@@ -19,9 +19,16 @@ export type ActivityActionType =
 export interface UserProfile {
   id: string;
   name: string;
-  email: string;
   role: UserRole;
   region: string;
+  email: string;
+}
+
+export interface CreateUserInput {
+  name: string;
+  role: UserRole;
+  region: string;
+  email: string;
 }
 
 export type ActorContext = Pick<UserProfile, 'id' | 'name' | 'role'>;

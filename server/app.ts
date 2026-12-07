@@ -66,6 +66,15 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.getUsers());
   });
 
+  app.post('/api/users', (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const created = store.createUser(req.body);
+      res.status(201).json(created);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/templates', (_req: Request, res: Response) => {
     res.json(store.getTemplates());
   });

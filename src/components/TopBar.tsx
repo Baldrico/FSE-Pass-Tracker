@@ -1,4 +1,4 @@
-import { ClipboardList, Grid3X3, ShieldCheck, UserCheck } from 'lucide-react';
+import { ClipboardList, Grid3X3, ShieldCheck, UserCheck, UserPlus } from 'lucide-react';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
@@ -9,6 +9,7 @@ interface TopBarProps {
   users: UserProfile[];
   activeUser: UserProfile;
   onUserChange: (userId: string) => void;
+  onOpenAddUser: () => void;
   allTimers: TrackerItemWithStatus[];
 }
 
@@ -20,6 +21,7 @@ export function TopBar({
   users,
   activeUser,
   onUserChange,
+  onOpenAddUser,
   allTimers,
 }: TopBarProps) {
   const expiringSoonCount = allTimers.filter(
@@ -133,6 +135,16 @@ export function TopBar({
                   ))}
                 </optgroup>
               </select>
+              <button
+                type="button"
+                onClick={onOpenAddUser}
+                aria-label="Add User"
+                title="Add new FSE or RRC user"
+                className="inline-flex min-h-[40px] items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:border-emerald-500 hover:bg-slate-700 hover:text-white whitespace-nowrap"
+              >
+                <UserPlus className="h-4 w-4" />
+                <span>+ User</span>
+              </button>
             </div>
           </div>
         </div>

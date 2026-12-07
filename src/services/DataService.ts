@@ -3,6 +3,7 @@ import type {
   ActorContext,
   AuditFilter,
   CreateTimerInput,
+  CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
   TimerFilter,
@@ -24,6 +25,7 @@ export class DataServiceError extends Error {
 
 export interface IDataService {
   getUsers(): Promise<UserProfile[]>;
+  createUser(input: CreateUserInput): Promise<UserProfile>;
   getTemplates(): Promise<TimerTemplate[]>;
   getTimers(filters?: TimerFilter): Promise<TrackerItemWithStatus[]>;
   createTimer(input: CreateTimerInput, actor: ActorContext): Promise<TrackerItemWithStatus>;
@@ -104,6 +106,13 @@ export class ApiDataService implements IDataService {
 
   getUsers(): Promise<UserProfile[]> {
     return this.request<UserProfile[]>('/users');
+  }
+
+  createUser(input: CreateUserInput): Promise<UserProfile> {
+    return this.request<UserProfile>('/users', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
   }
 
   getTemplates(): Promise<TimerTemplate[]> {

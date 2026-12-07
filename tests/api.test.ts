@@ -223,4 +223,40 @@ describe('Express REST API', () => {
     });
     expect(badInterval.status).toBe(400);
   });
+
+  it('creates a new user via POST /api/users and rejects invalid role or duplicate email', async () => {
+    const app = createApp(store);
+
+    const created = await request(app).post('/api/users').send({
+      name: 'Matt Thomson',
+      role: 'FSE',
+      region: 'South East',
+      email: 'matt.thomson@fieldops.uk',
+    });
+    expect(created.status).toBe(201);
+    expect(created.body.id).toMatch(/^fse-matt-thomson/);
+    expect(created.body.name).toBe('Matt Thomson');
+    expect(created.body.role).toBe('FSE');
+
+    const list = await request(app).get('/api/users');
+    expect(list.body.some((u: { email: string }) => u.email === 'matt.thomson@fieldops.uk')).toBe(
+      true
+    );
+
+    const dup = await request(app).post('/api/users').send({
+      name: 'Matt Duplicate',
+      role: 'FSE',
+      region: 'South East',
+      email: 'MATT.THOMSON@fieldops.uk',
+    });
+    expect(dup.status).toBe(400);
+
+    const badRole = await request(app).post('/api/users').send({
+      name: 'Bad Role',
+      role: 'Admin',
+      region: 'North',
+      email: 'bad@fieldops.uk',
+    });
+    expect(badRole.status).toBe(400);
+  });
 });
