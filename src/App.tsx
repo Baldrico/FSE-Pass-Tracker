@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AddUserModal } from './components/AddUserModal';
+import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
 import { TopBar, type AppTab } from './components/TopBar';
@@ -165,6 +165,21 @@ export function App({ dataService = apiDataService }: AppProps) {
     showToast(`Added ${created.name} (${created.role})`);
   };
 
+  const handleDeleteUser = async (target: UserProfile) => {
+    const res = await dataService.deleteUser(target.id, actor);
+    const updatedUsers = await dataService.getUsers();
+    setUsers(updatedUsers);
+    if (activeUserId === target.id && updatedUsers.length > 0) {
+      setActiveUserId(updatedUsers[0].id);
+    }
+    await refreshData();
+    const archivedNote =
+      res.archivedTimers > 0
+        ? ` (${res.archivedTimers} timer${res.archivedTimers === 1 ? '' : 's'} archived)`
+        : '';
+    showToast(`Deleted ${target.name} (${target.role})${archivedNote}`);
+  };
+
   const existingRegions = useMemo(
     () => Array.from(new Set(users.map((u) => u.region))).sort(),
     [users]
@@ -301,10 +316,13 @@ export function App({ dataService = apiDataService }: AppProps) {
       )}
 
       {addUserModalOpen && (
-        <AddUserModal
+        <ManageUsersModal
+          users={users}
+          timers={timers}
           existingRegions={existingRegions}
           onClose={() => setAddUserModalOpen(false)}
-          onSubmit={handleCreateUser}
+          onCreate={handleCreateUser}
+          onDelete={handleDeleteUser}
         />
       )}
     </div>

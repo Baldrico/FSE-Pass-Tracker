@@ -43,6 +43,19 @@ function createInMemoryDataService(): IDataService {
       data.users.push(user);
       return user;
     },
+    deleteUser: async (id: string, actor: ActorContext) => {
+      const idx = data.users.findIndex((u) => u.id === id);
+      if (idx !== -1) data.users.splice(idx, 1);
+      let archivedTimers = 0;
+      for (const item of data.items) {
+        if (item.engineerId === id && !item.isArchived) {
+          item.isArchived = true;
+          item.updatedBy = actor.name;
+          archivedTimers += 1;
+        }
+      }
+      return { ok: true, archivedTimers };
+    },
     getTemplates: async () => [...data.templates],
     getTimers: async (filters: TimerFilter = {}) =>
       data.items
@@ -384,19 +397,20 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(within(dialog).getByText(/Renew Compliance Timer/i)).toBeInTheDocument();
   });
 
-  it('allows adding a new user via the TopBar + User modal and selects them immediately', async () => {
+  it('allows adding and deleting users (FSE & RRC) via the Users modal', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
     await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
 
-    await user.click(screen.getByRole('button', { name: /Add User/i }));
+    // Add a new FSE user
+    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
     const dialog = await screen.findByRole('dialog');
 
     await user.type(within(dialog).getByLabelText(/Full Name/i), 'Matt Thomson');
     await user.selectOptions(within(dialog).getByLabelText(/Role/i), 'FSE');
     await user.type(within(dialog).getByLabelText(/Region/i), 'South East');
     await user.type(within(dialog).getByLabelText(/Email/i), 'matt.thomson@fieldops.uk');
-    await user.click(within(dialog).getByRole('button', { name: /^Add User$/i }));
+    await user.click(within(dialog).getByRole('button', { name: /^Create User$/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -404,5 +418,18 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toMatch(/^fse-matt-thomson/);
+
+    // Delete an RRC user via the Delete Users tab
+    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
+    const manageDialog = await screen.findByRole('dialog');
+    await user.click(within(manageDialog).getByRole('button', { name: /Delete Users/i }));
+
+    const daveRow = within(manageDialog).getByText('Dave Evans').closest('li')!;
+    await user.click(within(daveRow).getByRole('button', { name: /^Delete$/i }));
+    await user.click(within(daveRow).getByRole('button', { name: /Confirm/i }));
+
+    await waitFor(() => {
+      expect(within(manageDialog).queryByText('Dave Evans')).not.toBeInTheDocument();
+    });
   });
 });

@@ -75,6 +75,16 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     }
   });
 
+  app.delete('/api/users/:id', (req: Request, res: Response, next: NextFunction) => {
+    try {
+      const actor = extractActor(req, store);
+      const result = store.deleteUser(req.params.id, actor);
+      res.json(result);
+    } catch (err) {
+      next(err);
+    }
+  });
+
   app.get('/api/templates', (_req: Request, res: Response) => {
     res.json(store.getTemplates());
   });

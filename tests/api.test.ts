@@ -259,4 +259,32 @@ describe('Express REST API', () => {
     });
     expect(badRole.status).toBe(400);
   });
+
+  it('deletes a user via DELETE /api/users/:id, archives their timers, and returns 404 for unknown user', async () => {
+    const app = createApp(store);
+
+    const beforeTimers = await request(app).get('/api/timers?engineerId=fse-bob');
+    expect(beforeTimers.body.length).toBeGreaterThan(0);
+
+    const del = await request(app)
+      .delete('/api/users/fse-bob')
+      .set('x-actor-id', 'rrc-carol')
+      .set('x-actor-name', 'Carol Davies')
+      .set('x-actor-role', 'RRC');
+    expect(del.status).toBe(200);
+    expect(del.body.ok).toBe(true);
+    expect(del.body.archivedTimers).toBe(beforeTimers.body.length);
+
+    const usersRes = await request(app).get('/api/users');
+    expect(usersRes.body.some((u: { id: string }) => u.id === 'fse-bob')).toBe(false);
+
+    const afterTimers = await request(app).get('/api/timers?engineerId=fse-bob');
+    expect(afterTimers.body).toHaveLength(0);
+
+    const delRrc = await request(app).delete('/api/users/rrc-dave');
+    expect(delRrc.status).toBe(200);
+
+    const missing = await request(app).delete('/api/users/does-not-exist');
+    expect(missing.status).toBe(404);
+  });
 });

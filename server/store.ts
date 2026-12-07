@@ -201,6 +201,44 @@ export class JsonStore {
     return user;
   }
 
+  deleteUser(id: string, actor: ActorContext): { ok: true; archivedTimers: number } {
+    const idx = this.data.users.findIndex((u) => u.id === id);
+    if (idx === -1) {
+      throw new NotFoundError(`User not found: "${id}".`);
+    }
+    if (this.data.users.length <= 1) {
+      throw new DomainValidationError('Cannot delete the last remaining user.');
+    }
+
+    const removed = this.data.users[idx];
+    this.data.users.splice(idx, 1);
+
+    const nowIso = this.clock().toISOString();
+    const today = this.today();
+    let archivedTimers = 0;
+
+    for (const item of this.data.items) {
+      if (item.engineerId === removed.id && !item.isArchived) {
+        item.isArchived = true;
+        item.updatedAt = nowIso;
+        item.updatedBy = actor.name;
+        archivedTimers += 1;
+        this.appendAudit({
+          item,
+          actionType: 'Archived',
+          activityDate: today,
+          actor,
+          previousExpiryDate: item.expiryDate,
+          newExpiryDate: item.expiryDate,
+          notes: `Archived because user ${removed.name} (${removed.role}) was deleted.`,
+        });
+      }
+    }
+
+    this.persist(this.data);
+    return { ok: true, archivedTimers };
+  }
+
   getTemplates(): TimerTemplate[] {
     return [...this.data.templates];
   }

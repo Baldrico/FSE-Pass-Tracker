@@ -26,6 +26,7 @@ export class DataServiceError extends Error {
 export interface IDataService {
   getUsers(): Promise<UserProfile[]>;
   createUser(input: CreateUserInput): Promise<UserProfile>;
+  deleteUser(id: string, actor: ActorContext): Promise<{ ok: boolean; archivedTimers: number }>;
   getTemplates(): Promise<TimerTemplate[]>;
   getTimers(filters?: TimerFilter): Promise<TrackerItemWithStatus[]>;
   createTimer(input: CreateTimerInput, actor: ActorContext): Promise<TrackerItemWithStatus>;
@@ -113,6 +114,16 @@ export class ApiDataService implements IDataService {
       method: 'POST',
       body: JSON.stringify(input),
     });
+  }
+
+  deleteUser(id: string, actor: ActorContext): Promise<{ ok: boolean; archivedTimers: number }> {
+    return this.request<{ ok: boolean; archivedTimers: number }>(
+      `/users/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+        headers: actorHeaders(actor),
+      }
+    );
   }
 
   getTemplates(): Promise<TimerTemplate[]> {
