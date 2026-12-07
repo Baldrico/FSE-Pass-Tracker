@@ -1,42 +1,157 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
+/*
+ * Design tokens (redesign, Dec 2026)
+ * One set of names, two themes. Pages use the token utilities
+ * (bg-canvas, bg-surface, text-ink, text-muted, border-line, ...),
+ * so dark mode is just a change of variable values below.
+ */
+:root {
+  --canvas: #f4f5f2;
+  --surface: #ffffff;
+  --sunken: #f1f2f4;
+  --ink: #15191e;
+  --ink-2: #3d4550;
+  --muted: #5b6470;
+  --line: #e2e5e9;
+  --line-strong: #d3d8de;
+  --primary: #15191e;
+  --primary-fg: #ffffff;
+  --primary-hover: #2a3038;
+  --danger: #a4161a;
+  --danger-hover: #861216;
+  --danger-fg: #ffffff;
+  --brand: #f2b705;
+  --focus: #1f4aa8;
+
+  --tier-green-bg: #e3f2e8;
+  --tier-green-fg: #1e6b3a;
+  --tier-green-bar: #2e8b57;
+  --tier-yellow-bg: #fff3cc;
+  --tier-yellow-fg: #6b4a00;
+  --tier-yellow-bar: #d9a400;
+  --tier-orange-bg: #ffe2c2;
+  --tier-orange-fg: #7a3300;
+  --tier-orange-bar: #e8731a;
+  --tier-red-bg: #fddcdc;
+  --tier-red-fg: #a4161a;
+  --tier-red-bar: #c62828;
+}
+
+.dark {
+  --canvas: #0e1216;
+  --surface: #161b21;
+  --sunken: #1e252d;
+  --ink: #e8ecef;
+  --ink-2: #c2c9d0;
+  --muted: #9aa4ae;
+  --line: #262e37;
+  --line-strong: #364150;
+  --primary: #e8ecef;
+  --primary-fg: #0e1216;
+  --primary-hover: #ffffff;
+  --danger: #c62828;
+  --danger-hover: #dc3a3a;
+  --danger-fg: #ffffff;
+  --brand: #f2b705;
+  --focus: #8db4ff;
+
+  --tier-green-bg: rgba(46, 139, 87, 0.2);
+  --tier-green-fg: #86d9a6;
+  --tier-green-bar: #3fae6e;
+  --tier-yellow-bg: rgba(242, 183, 5, 0.17);
+  --tier-yellow-fg: #f5d36b;
+  --tier-yellow-bar: #e0b100;
+  --tier-orange-bg: rgba(255, 140, 50, 0.2);
+  --tier-orange-fg: #ffb57d;
+  --tier-orange-bar: #f08a3c;
+  --tier-red-bg: rgba(220, 38, 38, 0.22);
+  --tier-red-fg: #fca5a5;
+  --tier-red-bar: #ef4444;
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-sunken: var(--sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-primary: var(--primary);
+  --color-primary-fg: var(--primary-fg);
+  --color-primary-hover: var(--primary-hover);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+  --color-danger-fg: var(--danger-fg);
+  --color-brand: var(--brand);
+  --color-focus: var(--focus);
+  --font-sans: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+}
+
+/* Countdown tiers: tinted pill with strong text; lightness differs per tier, not just hue */
+.tier-green { background-color: var(--tier-green-bg); color: var(--tier-green-fg); }
+.tier-yellow { background-color: var(--tier-yellow-bg); color: var(--tier-yellow-fg); }
+.tier-orange { background-color: var(--tier-orange-bg); color: var(--tier-orange-fg); }
+.tier-red { background-color: var(--tier-red-bg); color: var(--tier-red-fg); }
+.bar-green { background-color: var(--tier-green-bar); }
+.bar-yellow { background-color: var(--tier-yellow-bar); }
+.bar-orange { background-color: var(--tier-orange-bar); }
+.bar-red { background-color: var(--tier-red-bar); }
+
 @keyframes pulseDarkRed {
   0%,
   100% {
-    background-color: #450a0a;
+    background-color: #8a1216;
     color: #ffffff;
-    box-shadow: 0 0 0 1px #991b1b;
+    box-shadow: 0 0 0 1px #8a1216;
   }
   50% {
-    background-color: #dc2626;
+    background-color: #c62828;
     color: #ffffff;
-    box-shadow: 0 0 0 2px #f87171, 0 0 12px rgba(220, 38, 38, 0.45);
+    box-shadow: 0 0 0 3px rgba(198, 40, 40, 0.28);
   }
 }
 
 .urgency-pulsing {
-  animation: pulseDarkRed 1.6s ease-in-out infinite;
+  animation: pulseDarkRed 1.8s ease-in-out infinite;
   font-weight: 700;
 }
 
-/* Cohesive dark mode palette across pages, tables, cards, and modals */
+@media (prefers-reduced-motion: reduce) {
+  .urgency-pulsing {
+    animation: none;
+    background-color: #a4161a;
+    color: #ffffff;
+  }
+}
+
+/* Visible keyboard focus everywhere */
+:where(button, a, input, select, textarea):focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* Dark-mode overrides for the remaining slate-based utilities (used by the modals) */
 .dark {
   color-scheme: dark;
 }
 
 .dark body,
 .dark .bg-slate-50 {
-  background-color: #0b1120;
-  color: #e2e8f0;
+  background-color: var(--canvas);
+  color: var(--ink);
 }
 
 .dark .bg-white {
-  background-color: #131c31;
+  background-color: var(--surface);
 }
 
 .dark .bg-slate-100 {
-  background-color: #1e293b;
+  background-color: var(--sunken);
 }
 
 .dark .bg-rose-50,
@@ -152,11 +267,11 @@
 
 .dark .border-slate-100,
 .dark .border-slate-200 {
-  border-color: #243047;
+  border-color: var(--line);
 }
 
 .dark .border-slate-300 {
-  border-color: #334155;
+  border-color: var(--line-strong);
 }
 
 .dark .border-emerald-200 {
@@ -198,9 +313,9 @@
 .dark input:not([type='checkbox']):not([type='radio']),
 .dark select,
 .dark textarea {
-  background-color: #0f172a;
-  color: #f1f5f9;
-  border-color: #334155;
+  background-color: var(--sunken);
+  color: var(--ink);
+  border-color: var(--line-strong);
 }
 
 .dark input::placeholder,

@@ -6,12 +6,22 @@ interface StatusBadgeProps {
 }
 
 const TIER_CLASSES: Record<UrgencyTier, string> = {
-  green: 'bg-emerald-600 text-white border border-emerald-700',
-  yellow: 'bg-yellow-400 text-slate-950 border border-yellow-500',
-  orange: 'bg-orange-500 text-white border border-orange-600',
-  red: 'bg-red-600 text-white border border-red-700',
-  flashing: 'urgency-pulsing text-white border border-red-800',
-  overdue: 'urgency-pulsing text-white border border-red-800',
+  green: 'tier-green',
+  yellow: 'tier-yellow',
+  orange: 'tier-orange',
+  red: 'tier-red',
+  flashing: 'urgency-pulsing text-white',
+  overdue: 'urgency-pulsing text-white',
+};
+
+/** Fill colour for countdown progress bars, keyed by tier. */
+export const TIER_BAR_CLASSES: Record<UrgencyTier, string> = {
+  green: 'bar-green',
+  yellow: 'bar-yellow',
+  orange: 'bar-orange',
+  red: 'bar-red',
+  flashing: 'bar-red',
+  overdue: 'bar-red',
 };
 
 export function formatCountdownLabel(
@@ -53,8 +63,10 @@ export function StatusBadge({ item, compact = false }: StatusBadgeProps) {
   return (
     <span
       data-urgency={item.urgencyTier}
-      className={`inline-flex items-center justify-center rounded-full font-semibold tracking-tight whitespace-nowrap ${
-        compact ? 'px-2 py-0.5 text-xs' : 'px-2.5 py-1 text-xs'
+      className={`inline-flex items-center justify-center font-semibold whitespace-nowrap ${
+        compact
+          ? 'min-w-[44px] rounded-md px-1.5 py-1 font-mono text-[11px]'
+          : 'rounded-full px-2.5 py-1 text-xs'
       } ${TIER_CLASSES[item.urgencyTier]}`}
     >
       {label}

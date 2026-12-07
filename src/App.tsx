@@ -217,7 +217,7 @@ export function App({ dataService = apiDataService }: AppProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
+      <div className="flex min-h-screen items-center justify-center bg-canvas text-sm text-muted">
         Loading FSE Pass Tracker...
       </div>
     );
@@ -225,17 +225,17 @@ export function App({ dataService = apiDataService }: AppProps) {
 
   if (loadError) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
-        <div className="max-w-md rounded-xl border border-red-200 bg-white p-6 text-center shadow-sm">
-          <h1 className="text-base font-bold text-red-700">Unable to load FSE Pass Tracker</h1>
-          <p className="mt-2 text-sm text-slate-600">{loadError}</p>
+      <div className="flex min-h-screen items-center justify-center bg-canvas p-4">
+        <div className="max-w-md rounded-xl border border-line bg-surface p-6 text-center">
+          <h1 className="text-base font-bold text-danger">Unable to load FSE Pass Tracker</h1>
+          <p className="mt-2 text-sm text-muted">{loadError}</p>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
+    <div className="min-h-screen bg-canvas font-sans text-ink">
       <TopBar
         activeTab={activeTab}
         onTabChange={setActiveTab}
@@ -248,17 +248,17 @@ export function App({ dataService = apiDataService }: AppProps) {
         allTimers={timers}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6">
+      <main className="mx-auto max-w-7xl px-4 pt-8 pb-12">
         {actionError && (
           <div
             role="alert"
-            className="mb-4 flex items-center justify-between rounded-lg border border-red-200 bg-red-50 px-4 py-2.5 text-sm font-medium text-red-900 shadow-sm"
+            className="tier-red mb-4 flex items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium"
           >
             <span>{actionError}</span>
             <button
               type="button"
               onClick={() => setActionError(null)}
-              className="ml-4 text-xs font-semibold text-red-700 underline hover:text-red-900"
+              className="ml-4 min-h-[44px] text-xs font-semibold underline"
             >
               Dismiss
             </button>
@@ -268,7 +268,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         {toast && (
           <div
             role="status"
-            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900 shadow-sm"
+            className="tier-green mb-4 rounded-lg px-4 py-2.5 text-sm font-medium"
           >
             {toast}
           </div>

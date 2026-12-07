@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { Fragment, useMemo, useState } from 'react';
 import { History, Search } from 'lucide-react';
 import type { ActivityActionType, ActivityLogEntry, UserProfile } from '../types/tracker';
 
@@ -8,13 +8,25 @@ interface ActivityLogPageProps {
 }
 
 const ACTION_BADGE: Record<ActivityActionType, string> = {
-  Visit: 'bg-emerald-100 text-emerald-800',
-  Unpark: 'bg-amber-100 text-amber-900',
-  Renewal: 'bg-blue-100 text-blue-800',
-  Created: 'bg-slate-100 text-slate-800',
-  Updated: 'bg-indigo-100 text-indigo-800',
-  Archived: 'bg-rose-100 text-rose-800',
+  Visit: 'tier-green',
+  Unpark: 'tier-orange',
+  Renewal: 'tier-green',
+  Created: 'bg-sunken text-ink',
+  Updated: 'bg-sunken text-ink-2',
+  Archived: 'tier-red',
 };
+
+function formatDayHeading(isoDate: string): string {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  if (Number.isNaN(d.getTime())) return isoDate;
+  return d.toLocaleDateString('en-GB', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    year: 'numeric',
+    timeZone: 'UTC',
+  });
+}
 
 export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
   const [engineerFilter, setEngineerFilter] = useState('');
@@ -43,122 +55,151 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
       });
   }, [entries, engineerFilter, actionFilter, search]);
 
+  const groups = useMemo(() => {
+    const map = new Map<string, ActivityLogEntry[]>();
+    for (const e of filtered) {
+      const day = e.loggedTimestamp.slice(0, 10);
+      const list = map.get(day);
+      if (list) list.push(e);
+      else map.set(day, [e]);
+    }
+    return Array.from(map.entries());
+  }, [filtered]);
+
+  const control = 'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink';
+
   return (
-    <section className="space-y-4">
-      <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-        <div className="flex items-center gap-2">
-          <History className="h-5 w-5 text-slate-700" />
-          <div>
-            <h2 className="text-lg font-bold text-slate-900">Activity Log</h2>
-            <p className="text-xs text-slate-600">
-              Immutable audit trail showing actual visit/renewal date vs. when it was logged and by
-              whom.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-            <input
-              type="search"
-              aria-label="Search activity log"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search airport, engineer, notes..."
-              className="min-h-[42px] w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm focus:border-emerald-500 focus:outline-none"
-            />
-          </div>
-
-          <select
-            aria-label="Filter by Engineer"
-            value={engineerFilter}
-            onChange={(e) => setEngineerFilter(e.target.value)}
-            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
-          >
-            <option value="">All Engineers</option>
-            {fseUsers.map((u) => (
-              <option key={u.id} value={u.id}>
-                {u.name}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter by Action Type"
-            value={actionFilter}
-            onChange={(e) => setActionFilter(e.target.value as ActivityActionType | 'All')}
-            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
-          >
-            <option value="All">All Actions</option>
-            <option value="Visit">Visit</option>
-            <option value="Unpark">Unpark</option>
-            <option value="Renewal">Renewal</option>
-            <option value="Created">Created</option>
-            <option value="Updated">Updated</option>
-            <option value="Archived">Archived</option>
-          </select>
-        </div>
+    <section className="space-y-6">
+      <div>
+        <h2 className="flex items-center gap-2 text-3xl font-bold tracking-tight text-ink">
+          <History className="h-7 w-7 text-ink-2" aria-hidden="true" />
+          Activity Log
+        </h2>
+        <p className="mt-1 text-[15px] text-muted">
+          Every visit, renewal and edit, with the date it happened and when it was logged. Entries
+          can&apos;t be changed.
+        </p>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white shadow-sm">
-        <table className="min-w-full divide-y divide-slate-200 text-left text-sm">
-          <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wider text-slate-600">
+      <div className="flex flex-wrap gap-2">
+        <div className="relative min-w-[220px] flex-[1_1_280px]">
+          <Search
+            className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted"
+            aria-hidden="true"
+          />
+          <input
+            type="search"
+            aria-label="Search activity log"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="Search airport, engineer or notes"
+            className={`${control} w-full pl-9`}
+          />
+        </div>
+
+        <select
+          aria-label="Filter by Engineer"
+          value={engineerFilter}
+          onChange={(e) => setEngineerFilter(e.target.value)}
+          className={control}
+        >
+          <option value="">All engineers</option>
+          {fseUsers.map((u) => (
+            <option key={u.id} value={u.id}>
+              {u.name}
+            </option>
+          ))}
+        </select>
+
+        <select
+          aria-label="Filter by Action Type"
+          value={actionFilter}
+          onChange={(e) => setActionFilter(e.target.value as ActivityActionType | 'All')}
+          className={control}
+        >
+          <option value="All">All actions</option>
+          <option value="Visit">Visit</option>
+          <option value="Unpark">Unpark</option>
+          <option value="Renewal">Renewal</option>
+          <option value="Created">Created</option>
+          <option value="Updated">Updated</option>
+          <option value="Archived">Archived</option>
+        </select>
+      </div>
+
+      <div className="overflow-x-auto rounded-xl border border-line bg-surface">
+        <table className="min-w-full text-left text-sm">
+          <thead className="text-xs font-semibold text-muted">
             <tr>
-              <th className="px-4 py-3">Action</th>
-              <th className="px-4 py-3">Engineer &amp; Item</th>
-              <th className="px-4 py-3">Activity Date</th>
-              <th className="px-4 py-3">Logged At / By</th>
-              <th className="px-4 py-3">Expiry Change</th>
-              <th className="px-4 py-3">Notes</th>
+              <th className="px-5 py-3">Logged</th>
+              <th className="px-3 py-3">Action</th>
+              <th className="px-3 py-3">Pass &amp; engineer</th>
+              <th className="px-3 py-3">Activity date</th>
+              <th className="px-3 py-3">Expiry change</th>
+              <th className="px-3 py-3">By</th>
+              <th className="px-5 py-3">Notes</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-slate-100">
-            {filtered.length === 0 ? (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-slate-500">
+          <tbody>
+            {groups.length === 0 ? (
+              <tr className="border-t border-line">
+                <td colSpan={7} className="px-4 py-8 text-center text-muted">
                   No activity entries match your filters.
                 </td>
               </tr>
             ) : (
-              filtered.map((entry) => {
-                const loggedDate = entry.loggedTimestamp.slice(0, 10);
-                const isBackdated = entry.activityDate !== loggedDate;
+              groups.map(([day, dayEntries]) => {
+                const backdatedCount = dayEntries.filter((e) => e.activityDate !== day).length;
                 return (
-                  <tr
-                    key={entry.id}
-                    className={isBackdated ? 'bg-amber-50/40 hover:bg-amber-50/70' : 'hover:bg-slate-50'}
-                  >
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <span
-                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${ACTION_BADGE[entry.actionType]}`}
-                      >
-                        {entry.actionType}
-                      </span>
-                    </td>
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-slate-900">{entry.engineerName}</div>
-                      <div className="text-xs text-slate-600">{entry.itemTitle}</div>
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="font-medium text-slate-900">{entry.activityDate}</div>
-                      {isBackdated && (
-                        <span className="inline-flex rounded bg-amber-200 px-1.5 py-0.5 text-[10px] font-semibold text-amber-950">
-                          Backdated
+                  <Fragment key={day}>
+                    <tr className="border-t border-line bg-sunken/60">
+                      <th colSpan={7} scope="colgroup" className="px-5 py-2.5 text-left">
+                        <span className="text-sm font-semibold text-ink">{formatDayHeading(day)}</span>
+                        <span className="ml-3 text-xs font-normal text-muted">
+                          {dayEntries.length} {dayEntries.length === 1 ? 'entry' : 'entries'}
+                          {backdatedCount > 0 ? ` · ${backdatedCount} backdated` : ''}
                         </span>
-                      )}
-                    </td>
-                    <td className="px-4 py-3 whitespace-nowrap">
-                      <div className="text-xs font-medium text-slate-900">{entry.loggedByName}</div>
-                      <div className="text-xs text-slate-500">
-                        {entry.loggedTimestamp.replace('T', ' ').slice(0, 16)} UTC
-                      </div>
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-700 whitespace-nowrap">
-                      {entry.previousExpiryDate ?? '—'} → {entry.newExpiryDate ?? 'Archived'}
-                    </td>
-                    <td className="px-4 py-3 text-xs text-slate-600">{entry.notes}</td>
-                  </tr>
+                      </th>
+                    </tr>
+                    {dayEntries.map((entry) => {
+                      const isBackdated = entry.activityDate !== day;
+                      return (
+                        <tr key={entry.id} className="border-t border-line align-top hover:bg-sunken/50">
+                          <td className="px-5 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
+                            {entry.loggedTimestamp.slice(11, 16)}
+                            <span className="ml-1 text-[11px] text-muted">UTC</span>
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${ACTION_BADGE[entry.actionType]}`}
+                            >
+                              {entry.actionType}
+                            </span>
+                          </td>
+                          <td className="px-3 py-3">
+                            <div className="font-medium text-ink">{entry.itemTitle}</div>
+                            <div className="text-xs text-muted">{entry.engineerName}</div>
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <span className="font-mono text-[13px] text-ink">{entry.activityDate}</span>
+                            {isBackdated && (
+                              <span className="tier-yellow ml-2 inline-flex rounded px-1.5 py-0.5 text-[11px] font-semibold">
+                                Backdated
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 font-mono text-[13px] whitespace-nowrap">
+                            <span className="text-muted">{entry.previousExpiryDate ?? '—'}</span>
+                            <span className="mx-1 text-muted" aria-hidden="true">→</span>
+                            <span className="sr-only"> to </span>
+                            <b className="font-semibold text-ink">{entry.newExpiryDate ?? 'Archived'}</b>
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap text-ink-2">{entry.loggedByName}</td>
+                          <td className="px-5 py-3 text-xs text-muted">{entry.notes}</td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
                 );
               })
             )}

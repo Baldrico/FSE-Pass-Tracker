@@ -3,13 +3,14 @@ import {
   AlertTriangle,
   CalendarCheck,
   Clock,
+  GraduationCap,
   Pencil,
-  Plane,
   Plus,
   RefreshCw,
+  Truck,
   Wrench,
 } from 'lucide-react';
-import { StatusBadge } from '../components/StatusBadge';
+import { StatusBadge, TIER_BAR_CLASSES } from '../components/StatusBadge';
 import type { TrackerItemWithStatus, UrgencyTier, UserProfile } from '../types/tracker';
 
 interface MyTimersPageProps {
@@ -34,6 +35,33 @@ const URGENCY_ORDER: Record<UrgencyTier, number> = {
 
 type CategoryTab = 'all' | 'airports' | 'compliance';
 
+type GroupId = 'action' | 'soon' | 'active';
+
+const GROUPS: Array<{ id: GroupId; title: string; tiers: UrgencyTier[]; tone: string }> = [
+  { id: 'action', title: 'Needs action', tiers: ['flashing', 'overdue'], tone: 'text-danger' },
+  { id: 'soon', title: 'Coming up', tiers: ['red', 'orange', 'yellow'], tone: 'text-ink-2' },
+  { id: 'active', title: 'Active', tiers: ['green'], tone: 'text-[var(--tier-green-fg)]' },
+];
+
+const btnBase =
+  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg px-3.5 text-sm transition disabled:opacity-50';
+const btnPrimary = `${btnBase} bg-primary font-semibold text-primary-fg hover:bg-primary-hover`;
+const btnDanger = `${btnBase} bg-danger font-semibold text-danger-fg hover:bg-danger-hover`;
+const btnGhost = `${btnBase} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`;
+
+function CodeTile({ item }: { item: TrackerItemWithStatus }) {
+  const Icon =
+    item.category === 'Vehicle' ? Truck : item.category === 'Training' ? GraduationCap : Wrench;
+  return (
+    <div
+      className="flex h-11 w-14 shrink-0 items-center justify-center rounded-lg bg-sunken font-mono text-sm font-bold text-ink"
+      aria-hidden="true"
+    >
+      {item.airportCode ?? <Icon className="h-5 w-5 text-ink-2" />}
+    </div>
+  );
+}
+
 export function MyTimersPage({
   activeUser,
   users,
@@ -54,9 +82,13 @@ export function MyTimersPage({
   const targetEngineerId = activeUser.role === 'FSE' ? activeUser.id : inspectedFseId;
   const targetEngineer = users.find((u) => u.id === targetEngineerId) ?? fseUsers[0];
 
+  const owned = useMemo(
+    () => timers.filter((t) => t.engineerId === targetEngineerId),
+    [timers, targetEngineerId]
+  );
+
   const engineerTimers = useMemo(() => {
-    return timers
-      .filter((t) => t.engineerId === targetEngineerId)
+    return owned
       .filter((t) => {
         if (categoryTab === 'airports') return t.category === 'Airport Pass';
         if (categoryTab === 'compliance') return t.category !== 'Airport Pass';
@@ -67,17 +99,27 @@ export function MyTimersPage({
         if (tierDiff !== 0) return tierDiff;
         return a.daysRemaining - b.daysRemaining;
       });
-  }, [timers, targetEngineerId, categoryTab]);
+  }, [owned, categoryTab]);
 
   const counts = useMemo(() => {
-    const owned = timers.filter((t) => t.engineerId === targetEngineerId);
+    const dueToday = owned.filter((t) => t.urgencyTier === 'flashing').length;
+    const overdue = owned.filter((t) => t.urgencyTier === 'overdue').length;
+    const soon = owned
+      .filter((t) => ['red', 'orange', 'yellow'].includes(t.urgencyTier))
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
+    const active = owned
+      .filter((t) => t.urgencyTier === 'green')
+      .sort((a, b) => a.daysRemaining - b.daysRemaining);
     return {
       total: owned.length,
       airports: owned.filter((t) => t.category === 'Airport Pass').length,
       compliance: owned.filter((t) => t.category !== 'Airport Pass').length,
-      attention: owned.filter((t) => t.status !== 'Active').length,
+      dueToday,
+      overdue,
+      soon,
+      active,
     };
-  }, [timers, targetEngineerId]);
+  }, [owned]);
 
   const handleQuickVisit = async (item: TrackerItemWithStatus) => {
     setBusyId(item.id);
@@ -88,27 +130,19 @@ export function MyTimersPage({
     }
   };
 
+  const shortName = (t: TrackerItemWithStatus) => t.airportCode ?? t.title;
+  const needsAction = counts.dueToday + counts.overdue;
+
   return (
-    <section className="space-y-5">
-      <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <section className="space-y-6">
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-lg font-bold text-slate-900">
-              {activeUser.role === 'FSE'
-                ? `${targetEngineer?.name ?? 'Engineer'} — My Timers`
-                : `Inspecting FSE: ${targetEngineer?.name ?? 'Engineer'}`}
-            </h2>
-            {targetEngineer && (
-              <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600">
-                {targetEngineer.region}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 text-sm text-slate-600">
-            {counts.airports} airport passes · {counts.compliance} compliance timers ·{' '}
-            <span className={counts.attention > 0 ? 'font-semibold text-rose-700' : 'text-emerald-700'}>
-              {counts.attention} needing attention
-            </span>
+          <h2 className="text-3xl font-bold tracking-tight text-ink">
+            {activeUser.role === 'FSE' ? 'My Timers' : `Inspecting ${targetEngineer?.name ?? 'FSE'}`}
+          </h2>
+          <p className="mt-1 text-[15px] text-muted">
+            {targetEngineer ? `${targetEngineer.name} · ${targetEngineer.region} · ` : ''}
+            {counts.airports} airport passes, {counts.compliance} compliance timers
           </p>
         </div>
 
@@ -118,7 +152,7 @@ export function MyTimersPage({
               aria-label="Inspect Engineer"
               value={targetEngineerId}
               onChange={(e) => setInspectedFseId(e.target.value)}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm font-medium text-slate-800 focus:border-emerald-500 focus:outline-none"
+              className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink"
             >
               {fseUsers.map((u) => (
                 <option key={u.id} value={u.id}>
@@ -127,18 +161,48 @@ export function MyTimersPage({
               ))}
             </select>
           )}
-          <button
-            type="button"
-            onClick={() => onOpenAddModal(targetEngineerId)}
-            className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700"
-          >
-            <Plus className="h-4 w-4" />
+          <button type="button" onClick={() => onOpenAddModal(targetEngineerId)} className={btnPrimary}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
             Add Timer
           </button>
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <div className="text-[13px] text-muted">Needs action</div>
+          <div className={`text-3xl leading-10 font-bold ${needsAction > 0 ? 'text-danger' : 'text-ink'}`}>
+            {needsAction}
+          </div>
+          <div className="text-[13px] text-muted">
+            {needsAction === 0
+              ? 'Nothing parked or expired'
+              : `${counts.overdue} parked or expired · ${counts.dueToday} due today`}
+          </div>
+        </div>
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <div className="text-[13px] text-muted">Coming up</div>
+          <div className="text-3xl leading-10 font-bold text-ink">{counts.soon.length}</div>
+          <div className="text-[13px] text-muted">
+            {counts.soon[0]
+              ? `Next: ${shortName(counts.soon[0])} in ${counts.soon[0].daysRemaining} days`
+              : 'Nothing inside its warning window'}
+          </div>
+        </div>
+        <div className="rounded-xl border border-line bg-surface px-5 py-4">
+          <div className="text-[13px] text-muted">Active</div>
+          <div className="text-3xl leading-10 font-bold text-[var(--tier-green-fg)]">
+            {counts.active.length}
+          </div>
+          <div className="text-[13px] text-muted">
+            {counts.active[0]
+              ? `Soonest: ${shortName(counts.active[0])} in ${counts.active[0].daysRemaining} days`
+              : 'No timers comfortably in date'}
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Filter by category">
         {(
           [
             { id: 'all', label: `All (${counts.total})` },
@@ -149,11 +213,12 @@ export function MyTimersPage({
           <button
             key={tab.id}
             type="button"
+            aria-pressed={categoryTab === tab.id}
             onClick={() => setCategoryTab(tab.id)}
-            className={`min-h-[40px] rounded-full px-4 py-1.5 text-sm font-medium transition ${
+            className={`min-h-[40px] rounded-full px-4 text-sm transition ${
               categoryTab === tab.id
-                ? 'bg-slate-900 text-white shadow-sm dark:bg-emerald-600 dark:text-white'
-                : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                ? 'bg-primary font-semibold text-primary-fg'
+                : 'border border-line-strong bg-surface font-medium text-ink hover:bg-sunken'
             }`}
           >
             {tab.label}
@@ -162,132 +227,129 @@ export function MyTimersPage({
       </div>
 
       {engineerTimers.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-slate-300 bg-white p-10 text-center text-sm text-slate-500">
-          No timers in this category yet. Click <strong>+ Add Timer</strong> to add an airport pass
-          or compliance renewal.
+        <div className="rounded-xl border border-dashed border-line-strong bg-surface p-10 text-center text-sm text-muted">
+          No timers in this category yet. Click <strong className="text-ink">Add Timer</strong> to add
+          an airport pass or compliance renewal.
         </div>
       ) : (
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-          {engineerTimers.map((item) => {
-            const isInactivity = item.mode === 'Inactivity';
-            const isParked = item.status === 'Parked';
-            const cardBorder =
-              item.urgencyTier === 'flashing'
-                ? 'border-red-600 ring-2 ring-red-500/30'
-                : item.urgencyTier === 'overdue'
-                  ? 'border-red-700 bg-rose-50/30 ring-2 ring-red-600/25'
-                  : item.urgencyTier === 'red'
-                    ? 'border-red-300'
-                    : item.urgencyTier === 'orange'
-                      ? 'border-orange-300'
-                      : item.urgencyTier === 'yellow'
-                        ? 'border-yellow-300'
-                        : 'border-slate-200';
-
-            return (
-              <article
-                key={item.id}
-                className={`flex flex-col justify-between rounded-xl border bg-white p-4 shadow-sm transition hover:shadow-md ${cardBorder}`}
+        GROUPS.map((group) => {
+          const items = engineerTimers.filter((t) => group.tiers.includes(t.urgencyTier));
+          if (items.length === 0) return null;
+          return (
+            <div key={group.id} className="space-y-2" aria-labelledby={`group-${group.id}`}>
+              <h3
+                id={`group-${group.id}`}
+                className={`text-sm font-semibold tracking-wider uppercase ${group.tone}`}
               >
-                <div className="space-y-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
-                        {item.category === 'Airport Pass' ? (
-                          <Plane className="h-3.5 w-3.5 text-sky-600" />
-                        ) : (
-                          <Wrench className="h-3.5 w-3.5 text-indigo-600" />
-                        )}
-                        <span>{item.airportCode ? `${item.airportCode} · Airport Pass` : item.category}</span>
-                      </div>
-                      <h3 className="mt-0.5 text-base font-bold text-slate-900">{item.title}</h3>
-                    </div>
-                    <StatusBadge item={item} />
-                  </div>
+                {group.title} · {items.length}
+              </h3>
 
-                  <dl className="grid grid-cols-2 gap-2 rounded-lg bg-slate-50 p-2.5 text-xs">
-                    <div>
-                      <dt className="text-slate-500">
-                        {isInactivity ? 'Last Airside Swipe' : 'Last Renewed'}
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-slate-900">
-                        {item.lastActivityDate ?? '—'}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-slate-500">
-                        {isInactivity ? 'Parks After' : 'Expiry Date'}
-                      </dt>
-                      <dd className="mt-0.5 font-semibold text-slate-900">
-                        {item.effectiveExpiryDate}
-                      </dd>
-                    </div>
-                  </dl>
+              {items.map((item) => {
+                const isInactivity = item.mode === 'Inactivity';
+                const isParked = item.status === 'Parked';
+                const showBar =
+                  isInactivity && item.intervalDays && item.daysRemaining > 0;
+                const pct = showBar
+                  ? Math.max(4, Math.min(100, (item.daysRemaining / item.intervalDays!) * 100))
+                  : 0;
 
-                  {item.notes && (
-                    <p className="text-xs text-slate-600 line-clamp-2">{item.notes}</p>
-                  )}
-                </div>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
-                  {isInactivity && !isParked && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleQuickVisit(item)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        <CalendarCheck className="h-4 w-4" />
-                        {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenVisitModal(item)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        <Clock className="h-4 w-4" />
-                        Backdate
-                      </button>
-                    </>
-                  )}
-
-                  {isInactivity && isParked && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenVisitModal(item)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-rose-700 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-800"
-                    >
-                      <AlertTriangle className="h-4 w-4" />
-                      Log Unpark Visit
-                    </button>
-                  )}
-
-                  {!isInactivity && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenRenewModal(item)}
-                      className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-blue-600 px-3 py-2 text-sm font-semibold text-white hover:bg-blue-700"
-                    >
-                      <RefreshCw className="h-4 w-4" />
-                      Renew
-                    </button>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenEditModal(item)}
-                    aria-label={`Edit ${item.title}`}
-                    className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                return (
+                  <article
+                    key={item.id}
+                    className={`flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border bg-surface px-4 py-3.5 ${
+                      item.urgencyTier === 'flashing' ? 'border-danger' : 'border-line'
+                    }`}
                   >
-                    <Pencil className="h-4 w-4" />
-                    Edit
-                  </button>
-                </div>
-              </article>
-            );
-          })}
-        </div>
+                    <CodeTile item={item} />
+
+                    <div className="min-w-0 flex-[1_1_220px]">
+                      <h4 className="text-[15px] font-semibold text-ink">{item.title}</h4>
+                      <p className="text-[13px] text-muted">
+                        {item.category === 'Airport Pass' ? 'Airport pass' : `${item.category} · compliance`}
+                        {item.notes ? ` · ${item.notes}` : ''}
+                      </p>
+                      {showBar && (
+                        <div className="mt-2 h-1.5 max-w-[280px] rounded-full bg-sunken" aria-hidden="true">
+                          <div
+                            className={`h-1.5 rounded-full ${TIER_BAR_CLASSES[item.urgencyTier]}`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="w-[170px] shrink-0">
+                      <StatusBadge item={item} />
+                    </div>
+
+                    <dl className="flex shrink-0 gap-5 text-[13px]">
+                      <div className="w-[104px]">
+                        <dt className="text-xs text-muted">
+                          {isInactivity ? 'Last swipe' : 'Last renewed'}
+                        </dt>
+                        <dd className="font-mono text-ink">{item.lastActivityDate ?? '—'}</dd>
+                      </div>
+                      <div className="w-[104px]">
+                        <dt className="text-xs text-muted">
+                          {isInactivity ? (isParked ? 'Parked since' : 'Parks after') : item.status === 'Expired' ? 'Expired on' : 'Expires'}
+                        </dt>
+                        <dd className="font-mono text-ink">{item.effectiveExpiryDate}</dd>
+                      </div>
+                    </dl>
+
+                    <div className="ml-auto flex flex-wrap items-center gap-2">
+                      {isInactivity && !isParked && (
+                        <>
+                          <button
+                            type="button"
+                            disabled={busyId === item.id}
+                            onClick={() => handleQuickVisit(item)}
+                            className={btnPrimary}
+                          >
+                            <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                            {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
+                          </button>
+                          <button type="button" onClick={() => onOpenVisitModal(item)} className={btnGhost}>
+                            <Clock className="h-4 w-4" aria-hidden="true" />
+                            Backdate
+                          </button>
+                        </>
+                      )}
+
+                      {isInactivity && isParked && (
+                        <button type="button" onClick={() => onOpenVisitModal(item)} className={btnDanger}>
+                          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
+                          Log Unpark Visit
+                        </button>
+                      )}
+
+                      {!isInactivity && (
+                        <button
+                          type="button"
+                          onClick={() => onOpenRenewModal(item)}
+                          className={item.status === 'Expired' ? btnDanger : btnPrimary}
+                        >
+                          <RefreshCw className="h-4 w-4" aria-hidden="true" />
+                          Renew
+                        </button>
+                      )}
+
+                      <button
+                        type="button"
+                        onClick={() => onOpenEditModal(item)}
+                        aria-label={`Edit ${item.title}`}
+                        title="Edit"
+                        className={`${btnGhost} w-11 px-0`}
+                      >
+                        <Pencil className="h-4 w-4" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          );
+        })
       )}
     </section>
   );
