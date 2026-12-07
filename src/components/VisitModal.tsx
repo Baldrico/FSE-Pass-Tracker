@@ -1,17 +1,20 @@
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, CalendarCheck, X } from 'lucide-react';
+import { AlertTriangle, CalendarCheck, UserCheck, X } from 'lucide-react';
 import { todayIso } from '../domain/statusEngine';
-import type { LogVisitInput, TrackerItemWithStatus } from '../types/tracker';
+import type { LogVisitInput, TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 interface VisitModalProps {
   item: TrackerItemWithStatus;
+  activeUser?: UserProfile;
   onClose: () => void;
   onSubmit: (input: LogVisitInput) => Promise<void>;
 }
 
-export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
+export function VisitModal({ item, activeUser, onClose, onSubmit }: VisitModalProps) {
   const isParked = item.status === 'Parked';
   const today = todayIso();
+  const firstName = item.engineerName.split(' ')[0] || item.engineerName;
+  const actingOnBehalf = Boolean(activeUser && activeUser.id !== item.engineerId);
 
   const [activityDate, setActivityDate] = useState(today);
   const [notes, setNotes] = useState('');
@@ -67,10 +70,23 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          <div className="rounded-lg bg-slate-50 p-3 text-sm">
-            <p className="font-semibold text-slate-900">{item.title}</p>
-            <p className="text-xs text-slate-600">
-              Holder: {item.engineerName} · Window: {item.intervalDays}d
+          <div
+            className={`rounded-lg border p-3 text-sm ${
+              actingOnBehalf
+                ? 'border-indigo-200 bg-indigo-50'
+                : 'border-emerald-200 bg-emerald-50'
+            }`}
+          >
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
+              <UserCheck className="h-3.5 w-3.5 shrink-0" />
+              <span>Engineer: {item.engineerName}</span>
+            </div>
+            <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
+            <p className="mt-0.5 text-xs text-slate-600">
+              Window: {item.intervalDays}d
+              {actingOnBehalf && activeUser
+                ? ` · Logged by ${activeUser.name} (${activeUser.role})`
+                : ''}
             </p>
           </div>
 
@@ -154,7 +170,11 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
               disabled={submitting || (isParked && !unparkConfirmed)}
               className="min-h-[44px] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {submitting ? 'Saving...' : isParked ? 'Confirm Unpark Visit' : 'Save Visit'}
+              {submitting
+                ? 'Saving...'
+                : isParked
+                  ? `Confirm Unpark for ${firstName}`
+                  : `Save Visit for ${firstName}`}
             </button>
           </div>
         </form>

@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
-import { TopBar, type AppTab, type ThemeMode } from './components/TopBar';
+import { TopBar, type AppTab, type SummaryPillStatus } from './components/TopBar';
+import { UserPickerModal } from './components/UserPickerModal';
 import { VisitModal } from './components/VisitModal';
 import { todayIso } from './domain/statusEngine';
 import { ActivityLogPage } from './pages/ActivityLogPage';
 import { MyTimersPage } from './pages/MyTimersPage';
-import { RrcMatrixPage } from './pages/RrcMatrixPage';
+import { RrcMatrixPage, type MatrixQuickFilter } from './pages/RrcMatrixPage';
 import { apiDataService, type IDataService } from './services/DataService';
 import type {
   ActivityLogEntry,
@@ -32,12 +33,38 @@ interface FormModalState {
   prefillAirportCode?: string | null;
 }
 
+const ACTIVE_USER_STORAGE_KEY = 'fse-active-user';
+
+function readSavedUserId(): string | null {
+  try {
+    return localStorage.getItem(ACTIVE_USER_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function saveActiveUserId(id: string): void {
+  try {
+    localStorage.setItem(ACTIVE_USER_STORAGE_KEY, id);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function clearSavedUserId(): void {
+  try {
+    localStorage.removeItem(ACTIVE_USER_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export function App({ dataService = apiDataService }: AppProps) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [templates, setTemplates] = useState<TimerTemplate[]>([]);
   const [timers, setTimers] = useState<TrackerItemWithStatus[]>([]);
   const [auditLog, setAuditLog] = useState<ActivityLogEntry[]>([]);
-  const [activeUserId, setActiveUserId] = useState<string>('fse-alice');
+  const [activeUserId, setActiveUserId] = useState<string>(() => readSavedUserId() ?? '');
   const [activeTab, setActiveTab] = useState<AppTab>('my-timers');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -48,36 +75,25 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem('fse-theme');
-    } catch {
-      // ignore storage errors and fall through to matchMedia
-    }
-    if (saved === 'dark' || saved === 'light') return saved;
-    try {
-      if (
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches
-      ) {
-        return 'dark';
-      }
-    } catch {
-      // ignore matchMedia errors
-    }
-    return 'light';
-  });
+  const [matrixQuickFilter, setMatrixQuickFilter] = useState<MatrixQuickFilter | null>(null);
 
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem('fse-theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
+  const handleSummaryPillClick = useCallback((status: SummaryPillStatus) => {
+    setActiveTab('rrc-matrix');
+    setMatrixQuickFilter((prev) => ({ status, token: (prev?.token ?? 0) + 1 }));
+  }, []);
+
+  const handleResetSession = useCallback(() => {
+    clearSavedUserId();
+    setActiveUserId('');
+    setActiveTab('my-timers');
+    setMatrixQuickFilter(null);
+    setVisitModalItem(null);
+    setRenewModalItem(null);
+    setFormModal(null);
+    setAddUserModalOpen(false);
+    setActionError(null);
+    setToast(null);
+  }, []);
 
   const showToast = useCallback((message: string) => {
     setToast(message);
@@ -118,6 +134,16 @@ export function App({ dataService = apiDataService }: AppProps) {
     };
   }, [refreshData]);
 
+  const handleSelectActiveUser = useCallback((userId: string) => {
+    setActiveUserId(userId);
+    saveActiveUserId(userId);
+  }, []);
+
+  const hasValidActiveUser = useMemo(
+    () => Boolean(activeUserId && users.some((u) => u.id === activeUserId)),
+    [users, activeUserId]
+  );
+
   const activeUser: UserProfile = useMemo(() => {
     return (
       users.find((u) => u.id === activeUserId) ??
@@ -145,7 +171,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         actor
       );
       await refreshData();
-      showToast(`Logged today's visit for ${item.title}`);
+      showToast(`Logged today's visit for ${item.title} (${item.engineerName})`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to log visit.');
     }
@@ -191,7 +217,7 @@ export function App({ dataService = apiDataService }: AppProps) {
     const created = await dataService.createUser(input);
     const updatedUsers = await dataService.getUsers();
     setUsers(updatedUsers);
-    setActiveUserId(created.id);
+    handleSelectActiveUser(created.id);
     showToast(`Added ${created.name} (${created.role})`);
   };
 
@@ -200,7 +226,7 @@ export function App({ dataService = apiDataService }: AppProps) {
     const updatedUsers = await dataService.getUsers();
     setUsers(updatedUsers);
     if (activeUserId === target.id && updatedUsers.length > 0) {
-      setActiveUserId(updatedUsers[0].id);
+      handleSelectActiveUser(updatedUsers[0].id);
     }
     await refreshData();
     const archivedNote =
@@ -211,7 +237,10 @@ export function App({ dataService = apiDataService }: AppProps) {
   };
 
   const existingRegions = useMemo(
-    () => Array.from(new Set(users.map((u) => u.region))).sort(),
+    () =>
+      Array.from(
+        new Set(users.filter((u) => u.role === 'FSE' && u.region).map((u) => u.region))
+      ).sort(),
     [users]
   );
 
@@ -241,10 +270,10 @@ export function App({ dataService = apiDataService }: AppProps) {
         onTabChange={setActiveTab}
         users={users}
         activeUser={activeUser}
-        onUserChange={setActiveUserId}
+        onUserChange={handleSelectActiveUser}
         onOpenAddUser={() => setAddUserModalOpen(true)}
-        theme={theme}
-        onToggleTheme={() => setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'))}
+        onSummaryPillClick={handleSummaryPillClick}
+        onResetSession={handleResetSession}
         allTimers={timers}
       />
 
@@ -296,6 +325,7 @@ export function App({ dataService = apiDataService }: AppProps) {
             users={users}
             templates={templates}
             timers={timers}
+            quickFilter={matrixQuickFilter}
             onLogVisitToday={handleLogVisitToday}
             onOpenVisitModal={setVisitModalItem}
             onOpenRenewModal={setRenewModalItem}
@@ -320,6 +350,7 @@ export function App({ dataService = apiDataService }: AppProps) {
       {visitModalItem && (
         <VisitModal
           item={visitModalItem}
+          activeUser={activeUser}
           onClose={() => setVisitModalItem(null)}
           onSubmit={handleSubmitVisitModal}
         />
@@ -328,6 +359,7 @@ export function App({ dataService = apiDataService }: AppProps) {
       {renewModalItem && (
         <RenewModal
           item={renewModalItem}
+          activeUser={activeUser}
           onClose={() => setRenewModalItem(null)}
           onSubmit={handleSubmitRenewModal}
         />
@@ -338,6 +370,7 @@ export function App({ dataService = apiDataService }: AppProps) {
           existingItem={formModal.existingItem}
           templates={templates}
           users={users}
+          activeUser={activeUser}
           defaultEngineerId={formModal.defaultEngineerId}
           prefillAirportCode={formModal.prefillAirportCode}
           onClose={() => setFormModal(null)}
@@ -356,6 +389,10 @@ export function App({ dataService = apiDataService }: AppProps) {
           onCreate={handleCreateUser}
           onDelete={handleDeleteUser}
         />
+      )}
+
+      {!loading && users.length > 0 && !hasValidActiveUser && (
+        <UserPickerModal users={users} onSelect={handleSelectActiveUser} />
       )}
     </div>
   );

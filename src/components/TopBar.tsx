@@ -1,8 +1,8 @@
-import { ClipboardList, Grid3X3, Moon, ShieldCheck, Sun, UserCheck, Users } from 'lucide-react';
+import { ClipboardList, Grid3X3, ShieldCheck, UserCheck, Users } from 'lucide-react';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
-export type ThemeMode = 'light' | 'dark';
+export type SummaryPillStatus = 'Expiring Soon' | 'Due Today' | 'Overdue';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -11,8 +11,8 @@ interface TopBarProps {
   activeUser: UserProfile;
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
+  onSummaryPillClick: (status: SummaryPillStatus) => void;
+  onResetSession: () => void;
   allTimers: TrackerItemWithStatus[];
 }
 
@@ -23,8 +23,8 @@ export function TopBar({
   activeUser,
   onUserChange,
   onOpenAddUser,
-  theme,
-  onToggleTheme,
+  onSummaryPillClick,
+  onResetSession,
   allTimers,
 }: TopBarProps) {
   const expiringSoonCount = allTimers.filter(
@@ -45,45 +45,63 @@ export function TopBar({
   ];
 
   return (
-    <header className="sticky top-0 z-30 border-b border-slate-200 bg-slate-900 text-white shadow-sm">
+    <header className="app-banner sticky top-0 z-30 text-white shadow-sm">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-500/20 text-emerald-400 ring-1 ring-emerald-500/40">
+            <button
+              type="button"
+              onClick={onResetSession}
+              title="Start fresh and choose user"
+              className="flex cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 text-left transition hover:bg-white/10 focus:outline-none focus:ring-2 focus:ring-white/60"
+            >
+              <div className="app-banner-icon flex h-9 w-9 items-center justify-center rounded-lg">
                 <ShieldCheck className="h-5 w-5" />
               </div>
               <div>
                 <h1 className="text-base font-bold leading-tight tracking-tight text-white">
                   FSE Pass Tracker
                 </h1>
-                <p className="text-xs text-slate-400">Airside Passes &amp; Compliance</p>
+                <p className="text-xs text-white/75">Airside Passes &amp; Compliance</p>
               </div>
-            </div>
+            </button>
 
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              <span className="rounded-full bg-amber-500/20 px-2.5 py-1 font-semibold text-amber-300 ring-1 ring-amber-400/30">
+              <button
+                type="button"
+                onClick={() => onSummaryPillClick('Expiring Soon')}
+                title="Open Dispatch Table filtered to Expiring Soon"
+                className="cursor-pointer rounded-full bg-white/15 px-2.5 py-1 font-semibold text-amber-200 ring-1 ring-white/25 transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/70"
+              >
                 Expiring Soon: {expiringSoonCount}
-              </span>
+              </button>
               {dueTodayCount > 0 && (
-                <span className="urgency-pulsing rounded-full px-2.5 py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => onSummaryPillClick('Due Today')}
+                  title="Open Dispatch Table filtered to Due Today"
+                  className="urgency-pulsing cursor-pointer rounded-full px-2.5 py-1 text-xs transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white/70"
+                >
                   Due Today: {dueTodayCount}
-                </span>
+                </button>
               )}
-              <span
+              <button
+                type="button"
+                onClick={() => onSummaryPillClick('Overdue')}
+                title="Open Dispatch Table filtered to Parked / Expired"
                 className={
                   overdueCount > 0
-                    ? 'urgency-pulsing rounded-full px-2.5 py-1 text-xs'
-                    : 'rounded-full bg-slate-800 px-2.5 py-1 font-semibold text-slate-300 ring-1 ring-slate-700'
+                    ? 'urgency-pulsing cursor-pointer rounded-full px-2.5 py-1 text-xs transition hover:brightness-110 focus:outline-none focus:ring-2 focus:ring-white/70'
+                    : 'cursor-pointer rounded-full bg-white/15 px-2.5 py-1 font-semibold text-white/85 ring-1 ring-white/25 transition hover:bg-white/25 focus:outline-none focus:ring-2 focus:ring-white/70'
                 }
               >
                 Parked / Expired: {overdueCount}
-              </span>
+              </button>
             </div>
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between lg:gap-4">
-            <nav className="flex items-center gap-1 rounded-lg bg-slate-800 p-1" aria-label="Main views">
+            <nav className="app-banner-nav flex items-center gap-1 rounded-lg p-1" aria-label="Main views">
               {navItems.map(({ id, label, icon: Icon }) => {
                 const active = activeTab === id;
                 return (
@@ -91,10 +109,8 @@ export function TopBar({
                     key={id}
                     type="button"
                     onClick={() => onTabChange(id)}
-                    className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-medium transition ${
-                      active
-                        ? 'bg-emerald-600 text-white shadow-sm'
-                        : 'text-slate-300 hover:bg-slate-700 hover:text-white'
+                    className={`app-banner-tab inline-flex min-h-[38px] items-center gap-1.5 rounded-md px-3 py-1.5 text-sm font-semibold transition ${
+                      active ? 'app-banner-tab-active shadow-sm' : ''
                     }`}
                   >
                     <Icon className="h-4 w-4" />
@@ -107,9 +123,9 @@ export function TopBar({
             <div className="flex items-center gap-2">
               <label
                 htmlFor="active-user-select"
-                className="flex items-center gap-1 text-xs font-medium text-slate-300 whitespace-nowrap"
+                className="flex items-center gap-1 text-xs font-medium text-white/85 whitespace-nowrap"
               >
-                <UserCheck className="h-4 w-4 text-emerald-400" />
+                <UserCheck className="h-4 w-4 text-[#cfe9da]" />
                 <span>Active User</span>
               </label>
               <select
@@ -117,12 +133,12 @@ export function TopBar({
                 aria-label="Active User"
                 value={activeUser.id}
                 onChange={(e) => onUserChange(e.target.value)}
-                className="min-h-[40px] rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-sm font-medium text-white focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/40"
+                className="app-banner-select min-h-[40px] rounded-lg px-3 py-1.5 text-sm font-medium text-white focus:outline-none focus:ring-2 focus:ring-[#cfe9da]/60"
               >
                 <optgroup label={`RRC Coordinators (${rrcUsers.length})`}>
                   {rrcUsers.map((u) => (
                     <option key={`rrc-${u.id}`} value={u.id}>
-                      RRC: {u.name} ({u.region})
+                      RRC: {u.name}
                     </option>
                   ))}
                 </optgroup>
@@ -139,23 +155,10 @@ export function TopBar({
                 onClick={onOpenAddUser}
                 aria-label="Manage Users"
                 title="Add or delete FSE/RRC users"
-                className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 transition hover:border-emerald-500 hover:bg-slate-700 hover:text-white whitespace-nowrap"
+                className="app-banner-btn inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-white transition whitespace-nowrap"
               >
                 <Users className="h-4 w-4" />
                 <span>Users</span>
-              </button>
-              <button
-                type="button"
-                onClick={onToggleTheme}
-                aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-                className="inline-flex min-h-[40px] min-w-[40px] items-center justify-center rounded-lg border border-slate-700 bg-slate-800 px-2 py-1.5 text-slate-200 transition hover:border-slate-500 hover:bg-slate-700 hover:text-white"
-              >
-                {theme === 'dark' ? (
-                  <Sun className="h-4 w-4 text-amber-300" />
-                ) : (
-                  <Moon className="h-4 w-4 text-slate-300" />
-                )}
               </button>
             </div>
           </div>

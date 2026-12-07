@@ -1,17 +1,25 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Grid3X3, List, Plus, Search } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
-import type {
-  TimerCategory,
-  TimerTemplate,
-  TrackerItemWithStatus,
-  UserProfile,
+import type { SummaryPillStatus } from '../components/TopBar';
+import {
+  isAirsideCategory,
+  type TimerCategory,
+  type TimerTemplate,
+  type TrackerItemWithStatus,
+  type UserProfile,
 } from '../types/tracker';
+
+export interface MatrixQuickFilter {
+  status: SummaryPillStatus;
+  token: number;
+}
 
 interface RrcMatrixPageProps {
   users: UserProfile[];
   templates: TimerTemplate[];
   timers: TrackerItemWithStatus[];
+  quickFilter?: MatrixQuickFilter | null;
   onLogVisitToday: (item: TrackerItemWithStatus) => Promise<void>;
   onOpenVisitModal: (item: TrackerItemWithStatus) => void;
   onOpenRenewModal: (item: TrackerItemWithStatus) => void;
@@ -20,12 +28,26 @@ interface RrcMatrixPageProps {
 }
 
 type ViewMode = 'table' | 'grid';
-type StatusOption = 'All' | 'Live' | 'Expiring Soon' | 'Overdue';
+type StatusOption = 'All' | 'Live' | 'Expiring Soon' | 'Due Today' | 'Overdue';
+type MatrixCategoryOption = 'Airside All' | TimerCategory | 'All';
+
+const AIRSIDE_ORDER: Record<string, number> = {
+  'Airport Pass': 0,
+  'Airside Driving Permit': 1,
+  'Airside Van Pass': 2,
+};
+
+function shortPassTag(category: TimerCategory): string {
+  if (category === 'Airside Driving Permit') return 'ADP';
+  if (category === 'Airside Van Pass') return 'Van';
+  return 'Pass';
+}
 
 export function RrcMatrixPage({
   users,
   templates,
   timers,
+  quickFilter,
   onLogVisitToday,
   onOpenVisitModal,
   onOpenRenewModal,
@@ -34,10 +56,24 @@ export function RrcMatrixPage({
 }: RrcMatrixPageProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [airportFilter, setAirportFilter] = useState<string>('All');
-  const [categoryFilter, setCategoryFilter] = useState<TimerCategory | 'All'>('Airport Pass');
-  const [statusFilter, setStatusFilter] = useState<StatusOption>('All');
+  const [categoryFilter, setCategoryFilter] = useState<MatrixCategoryOption>(
+    quickFilter ? 'All' : 'Airside All'
+  );
+  const [statusFilter, setStatusFilter] = useState<StatusOption>(
+    quickFilter?.status ?? 'All'
+  );
   const [search, setSearch] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!quickFilter) return;
+    setViewMode('table');
+    setAirportFilter('All');
+    setCategoryFilter('All');
+    setStatusFilter(quickFilter.status);
+    setSearch('');
+  }, [quickFilter]);
 
   const airportTemplates = useMemo(
     () => templates.filter((t) => t.category === 'Airport Pass' && t.airportCode),
@@ -52,24 +88,47 @@ export function RrcMatrixPage({
     [users]
   );
 
+  const gridCategoryScope: 'Airside All' | 'Airport Pass' | 'Airside Driving Permit' | 'Airside Van Pass' =
+    categoryFilter === 'Airport Pass' ||
+    categoryFilter === 'Airside Driving Permit' ||
+    categoryFilter === 'Airside Van Pass'
+      ? categoryFilter
+      : 'Airside All';
+
+  const matchesCategoryFilter = (cat: TimerCategory, filter: MatrixCategoryOption): boolean => {
+    if (filter === 'All') return true;
+    if (filter === 'Airside All') return isAirsideCategory(cat);
+    return cat === filter;
+  };
+
   const liveCountsByAirport = useMemo(() => {
     const map = new Map<string, number>();
+    const scope = viewMode === 'grid' ? gridCategoryScope : categoryFilter;
     for (const t of timers) {
-      if (t.category === 'Airport Pass' && t.airportCode && (t.status === 'Active' || t.status === 'Expiring Soon')) {
+      if (
+        isAirsideCategory(t.category) &&
+        matchesCategoryFilter(t.category, scope) &&
+        t.airportCode &&
+        (t.status === 'Active' || t.status === 'Expiring Soon')
+      ) {
         map.set(t.airportCode, (map.get(t.airportCode) ?? 0) + 1);
       }
     }
     return map;
-  }, [timers]);
+  }, [timers, viewMode, gridCategoryScope, categoryFilter]);
 
   const filteredTimers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return timers
-      .filter((t) => (categoryFilter === 'All' ? true : t.category === categoryFilter))
+      .filter((t) => matchesCategoryFilter(t.category, categoryFilter))
       .filter((t) => (airportFilter === 'All' ? true : t.airportCode === airportFilter))
       .filter((t) => {
         if (statusFilter === 'All') return true;
         if (statusFilter === 'Live') return t.status === 'Active' || t.status === 'Expiring Soon';
+        if (statusFilter === 'Due Today') return t.urgencyTier === 'flashing';
+        if (statusFilter === 'Expiring Soon') {
+          return t.status === 'Expiring Soon' && t.urgencyTier !== 'flashing';
+        }
         if (statusFilter === 'Overdue') return t.status === 'Parked' || t.status === 'Expired';
         return t.status === statusFilter;
       })
@@ -78,6 +137,7 @@ export function RrcMatrixPage({
         return (
           t.engineerName.toLowerCase().includes(q) ||
           t.title.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
           (t.airportCode?.toLowerCase().includes(q) ?? false) ||
           t.notes.toLowerCase().includes(q)
         );
@@ -94,22 +154,35 @@ export function RrcMatrixPage({
   );
 
   const passLookup = useMemo(() => {
-    const map = new Map<string, TrackerItemWithStatus>();
+    const map = new Map<string, TrackerItemWithStatus[]>();
     for (const t of timers) {
-      if (t.category !== 'Airport Pass' || !t.airportCode) continue;
+      if (!isAirsideCategory(t.category) || !t.airportCode) continue;
+      if (!matchesCategoryFilter(t.category, gridCategoryScope)) continue;
       if (statusFilter === 'Live' && t.status !== 'Active' && t.status !== 'Expiring Soon') {
         continue;
       }
       if (statusFilter === 'Overdue' && t.status !== 'Parked' && t.status !== 'Expired') {
         continue;
       }
-      if (statusFilter === 'Expiring Soon' && t.status !== 'Expiring Soon') {
+      if (statusFilter === 'Due Today' && t.urgencyTier !== 'flashing') {
         continue;
       }
-      map.set(`${t.engineerId}:${t.airportCode}`, t);
+      if (
+        statusFilter === 'Expiring Soon' &&
+        (t.status !== 'Expiring Soon' || t.urgencyTier === 'flashing')
+      ) {
+        continue;
+      }
+      const key = `${t.engineerId}:${t.airportCode}`;
+      const list = map.get(key) ?? [];
+      list.push(t);
+      map.set(key, list);
+    }
+    for (const list of map.values()) {
+      list.sort((a, b) => (AIRSIDE_ORDER[a.category] ?? 9) - (AIRSIDE_ORDER[b.category] ?? 9));
     }
     return map;
-  }, [timers, statusFilter]);
+  }, [timers, gridCategoryScope, statusFilter]);
 
   const filteredFsesForGrid = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -121,6 +194,7 @@ export function RrcMatrixPage({
 
   const handleQuickVisit = async (item: TrackerItemWithStatus) => {
     setBusyId(item.id);
+    setConfirmVisitId(null);
     try {
       await onLogVisitToday(item);
     } finally {
@@ -208,17 +282,22 @@ export function RrcMatrixPage({
 
           <select
             aria-label="Category Filter"
-            value={viewMode === 'grid' ? 'Airport Pass' : categoryFilter}
-            disabled={viewMode === 'grid'}
-            title={viewMode === 'grid' ? 'Airport × FSE Grid always shows Airport Passes' : undefined}
-            onChange={(e) => setCategoryFilter(e.target.value as TimerCategory | 'All')}
-            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500"
+            value={viewMode === 'grid' ? gridCategoryScope : categoryFilter}
+            onChange={(e) => setCategoryFilter(e.target.value as MatrixCategoryOption)}
+            className="min-h-[42px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
           >
+            <option value="Airside All">All Airside Passes (Pass + Driving + Van)</option>
             <option value="Airport Pass">Airport Passes Only</option>
-            <option value="All">All Categories</option>
-            <option value="Vehicle">Vehicle (MOT)</option>
-            <option value="Training">Training</option>
-            <option value="Other">Other</option>
+            <option value="Airside Driving Permit">Airside Driving Permits (3-Year)</option>
+            <option value="Airside Van Pass">Airside Van Passes (1-Year)</option>
+            {viewMode === 'table' && (
+              <>
+                <option value="All">All Categories</option>
+                <option value="Vehicle">Vehicle (MOT)</option>
+                <option value="Training">Training</option>
+                <option value="Other">Other</option>
+              </>
+            )}
           </select>
 
           <select
@@ -230,6 +309,7 @@ export function RrcMatrixPage({
             <option value="All">All Statuses</option>
             <option value="Live">Live Only (Active + Expiring Soon)</option>
             <option value="Expiring Soon">Expiring Soon Only</option>
+            <option value="Due Today">Due Today Only (0d)</option>
             <option value="Overdue">Parked / Expired Only</option>
           </select>
         </div>
@@ -265,7 +345,19 @@ export function RrcMatrixPage({
                         {item.engineerName}
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-medium text-slate-900">{item.title}</div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-slate-900">{item.title}</span>
+                          {item.category === 'Airside Driving Permit' && (
+                            <span className="rounded bg-emerald-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-emerald-800">
+                              ADP
+                            </span>
+                          )}
+                          {item.category === 'Airside Van Pass' && (
+                            <span className="rounded bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-amber-800">
+                              Van
+                            </span>
+                          )}
+                        </div>
                         {item.notes && (
                           <div className="text-xs text-slate-500 line-clamp-1">{item.notes}</div>
                         )}
@@ -282,23 +374,43 @@ export function RrcMatrixPage({
                       <td className="px-4 py-3 text-right whitespace-nowrap">
                         <div className="inline-flex items-center gap-1.5">
                           {isInactivity && !isParked && (
-                            <>
-                              <button
-                                type="button"
-                                disabled={busyId === item.id}
-                                onClick={() => handleQuickVisit(item)}
-                                className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                              >
-                                Log Visit Today
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenVisitModal(item)}
-                                className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
-                              >
-                                Backdate
-                              </button>
-                            </>
+                            confirmVisitId === item.id ? (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.id}
+                                  onClick={() => handleQuickVisit(item)}
+                                  className="rounded-md bg-amber-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                                >
+                                  Confirm for {item.engineerName}
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setConfirmVisitId(null)}
+                                  className="rounded-md border border-slate-300 bg-white px-2 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Cancel
+                                </button>
+                              </>
+                            ) : (
+                              <>
+                                <button
+                                  type="button"
+                                  disabled={busyId === item.id}
+                                  onClick={() => setConfirmVisitId(item.id)}
+                                  className="rounded-md bg-emerald-600 px-2.5 py-1.5 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                                >
+                                  Log Visit Today
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => onOpenVisitModal(item)}
+                                  className="rounded-md border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  Backdate
+                                </button>
+                              </>
+                            )
                           )}
                           {isInactivity && isParked && (
                             <button
@@ -363,22 +475,36 @@ export function RrcMatrixPage({
                     <div className="text-[10px] text-slate-500">{fse.region}</div>
                   </td>
                   {visibleAirportTemplates.map((tpl) => {
-                    const pass = passLookup.get(`${fse.id}:${tpl.airportCode}`);
+                    const cellPasses = passLookup.get(`${fse.id}:${tpl.airportCode}`) ?? [];
+                    const showTypePrefix =
+                      gridCategoryScope === 'Airside All' &&
+                      (cellPasses.length > 1 ||
+                        cellPasses.some((p) => p.category !== 'Airport Pass'));
                     return (
-                      <td key={tpl.airportCode} className="px-1.5 py-1.5 text-center">
-                        {pass ? (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              pass.mode === 'Inactivity'
-                                ? onOpenVisitModal(pass)
-                                : onOpenRenewModal(pass)
-                            }
-                            title={`${fse.name} — ${pass.title} (expires ${pass.effectiveExpiryDate})`}
-                            className="inline-flex cursor-pointer items-center justify-center rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-500"
-                          >
-                            <StatusBadge item={pass} compact />
-                          </button>
+                      <td key={tpl.airportCode} className="px-1.5 py-1.5 text-center align-middle">
+                        {cellPasses.length > 0 ? (
+                          <div className="flex flex-col items-center gap-1">
+                            {cellPasses.map((pass) => (
+                              <button
+                                key={pass.id}
+                                type="button"
+                                onClick={() =>
+                                  pass.mode === 'Inactivity'
+                                    ? onOpenVisitModal(pass)
+                                    : onOpenRenewModal(pass)
+                                }
+                                title={`${fse.name} — ${pass.title} (${pass.category}, expires ${pass.effectiveExpiryDate})`}
+                                className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-full focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                              >
+                                {showTypePrefix && (
+                                  <span className="text-[10px] font-bold uppercase text-slate-500">
+                                    {shortPassTag(pass.category)}
+                                  </span>
+                                )}
+                                <StatusBadge item={pass} compact />
+                              </button>
+                            ))}
+                          </div>
                         ) : (
                           <button
                             type="button"

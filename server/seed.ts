@@ -20,16 +20,24 @@ const AIRPORTS: Array<{
   warningDays: number;
   region: string;
 }> = [
-  { code: 'LHR', name: 'London Heathrow', intervalDays: 60, warningDays: 21, region: 'South East' },
-  { code: 'LGW', name: 'London Gatwick', intervalDays: 60, warningDays: 21, region: 'South East' },
-  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21, region: 'North West' },
-  { code: 'STN', name: 'London Stansted', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
-  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'BFS', name: 'Belfast', intervalDays: 30, warningDays: 21, region: 'Northern Ireland' },
   { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 21, region: 'Midlands' },
-  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21, region: 'Scotland' },
   { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 21, region: 'South West' },
-  { code: 'BFS', name: 'Belfast International', intervalDays: 30, warningDays: 21, region: 'Northern Ireland' },
-  { code: 'NCL', name: 'Newcastle', intervalDays: 90, warningDays: 21, region: 'North East' },
+  { code: 'CWL', name: 'Cardiff', intervalDays: 60, warningDays: 21, region: 'Wales' },
+  { code: 'DBY', name: 'Derby', intervalDays: 60, warningDays: 21, region: 'Midlands' },
+  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'LGW', name: 'Gatwick', intervalDays: 60, warningDays: 21, region: 'South East' },
+  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'LHR', name: 'Heathrow', intervalDays: 60, warningDays: 21, region: 'South East' },
+  { code: 'LBA', name: 'Leeds Bradford', intervalDays: 60, warningDays: 21, region: 'Yorkshire' },
+  { code: 'LPL', name: 'Liverpool', intervalDays: 60, warningDays: 21, region: 'North West' },
+  { code: 'LCY', name: 'London City', intervalDays: 60, warningDays: 21, region: 'South East' },
+  { code: 'LTN', name: 'Luton', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
+  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21, region: 'North West' },
+  { code: 'NWI', name: 'Norwich', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
+  { code: 'PIK', name: 'Prestwick', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'RSY', name: 'Rosyth', intervalDays: 60, warningDays: 21, region: 'Scotland' },
+  { code: 'STN', name: 'Stansted', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
 ];
 
 const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string }> = [
@@ -65,11 +73,11 @@ const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string 
   { id: 'fse-30', name: 'Declan Byrne', region: 'Northern Ireland', reg: 'TT23 FSE' },
 ];
 
-const RRC_ROSTER: Array<{ id: string; name: string; region: string }> = [
-  { id: 'rrc-carol', name: 'Carol Davies', region: 'National' },
-  { id: 'rrc-dave', name: 'Dave Evans', region: 'National' },
-  { id: 'rrc-elena', name: 'Elena Brooks', region: 'South' },
-  { id: 'rrc-farid', name: 'Farid Patel', region: 'North' },
+const RRC_ROSTER: Array<{ id: string; name: string }> = [
+  { id: 'rrc-carol', name: 'Carol Davies' },
+  { id: 'rrc-dave', name: 'Dave Evans' },
+  { id: 'rrc-elena', name: 'Elena Brooks' },
+  { id: 'rrc-farid', name: 'Farid Patel' },
 ];
 
 export function buildSeedStore(today: string = todayIso()): StoreData {
@@ -79,7 +87,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       name: r.name,
       email: `${r.id}@example.test`,
       role: 'RRC' as const,
-      region: r.region,
+      region: '',
     })),
     ...FSE_ROSTER.map((f) => ({
       id: f.id,
@@ -102,6 +110,28 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       defaultWarningDays: a.warningDays,
       description: `Airside pass parks after ${a.intervalDays} days without an airside swipe (${a.warningDays}d warning).`,
     })),
+    {
+      id: 'tpl-airside-driving-permit',
+      name: 'Airside Driving Permit (3-Year)',
+      category: 'Airside Driving Permit',
+      airportCode: null,
+      airportName: null,
+      mode: 'FixedExpiry',
+      defaultIntervalDays: 1095,
+      defaultWarningDays: 60,
+      description: '3-year airport airside driving permit, typically set from the airside pass issue date.',
+    },
+    {
+      id: 'tpl-airside-van-pass',
+      name: 'Airside Van Pass (1-Year)',
+      category: 'Airside Van Pass',
+      airportCode: null,
+      airportName: null,
+      mode: 'FixedExpiry',
+      defaultIntervalDays: 365,
+      defaultWarningDays: 30,
+      description: '1-year airside vehicle / van pass for a specific airport.',
+    },
     {
       id: 'tpl-van-mot',
       name: 'Van MOT',

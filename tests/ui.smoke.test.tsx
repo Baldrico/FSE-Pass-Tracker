@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import { buildSeedStore } from '../server/seed';
 import { App } from '../src/App';
 import {
@@ -39,7 +39,7 @@ function createInMemoryDataService(): IDataService {
         id: `${input.role === 'RRC' ? 'rrc' : 'fse'}-${slug}`,
         name: input.name.trim(),
         role: input.role,
-        region: input.region.trim(),
+        region: input.role === 'RRC' ? '' : (input.region ?? '').trim(),
         email: input.email.trim().toLowerCase(),
       };
       data.users.push(user);
@@ -202,6 +202,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
   let dataService: IDataService;
 
   beforeEach(() => {
+    localStorage.setItem('fse-active-user', 'fse-alice');
     dataService = createInMemoryDataService();
   });
 
@@ -209,7 +210,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     render(<App dataService={dataService} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/London Heathrow \(LHR\) Airside Pass/i)).toBeInTheDocument();
+      expect(screen.getByText(/Heathrow \(LHR\) Airside Pass/i)).toBeInTheDocument();
     });
 
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
@@ -222,6 +223,10 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     ]);
     const optionValues = Array.from(userSelect.options).map((o) => o.value);
     expect(new Set(optionValues).size).toBe(optionValues.length);
+    const carolOption = Array.from(userSelect.options).find((o) => o.value === 'rrc-carol');
+    expect(carolOption?.textContent).toBe('RRC: Carol Davies');
+    const aliceOption = Array.from(userSelect.options).find((o) => o.value === 'fse-alice');
+    expect(aliceOption?.textContent).toBe('FSE: Alice Carter (South East)');
 
     const green = document.querySelector('[data-urgency="green"]');
     const yellow = document.querySelector('[data-urgency="yellow"]');
@@ -248,19 +253,30 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(within(manCard).getByRole('button', { name: /Log Unpark Visit/i })).toBeInTheDocument();
   });
 
-  it('allows one-tap Log Visit Today to reset an expiring pass to Active (green)', async () => {
+  it('requires two-tap confirmation on Log Visit Today and resets an expiring pass to Active (green)', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
 
-    const stnHeading = await screen.findByText(/London Stansted \(STN\) Airside Pass/i);
+    const stnHeading = await screen.findByText(/Stansted \(STN\) Airside Pass/i);
     const stnCard = stnHeading.closest('article')!;
     expect(within(stnCard).getByText(/Urgent · 2d left/i)).toBeInTheDocument();
 
+    // Tap 1 arms confirmation without logging
     await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+    expect(within(stnCard).getByRole('button', { name: /Confirm for Alice Carter/i })).toBeInTheDocument();
+    expect(within(stnCard).getByText(/Urgent · 2d left/i)).toBeInTheDocument();
+
+    // Cancel disarms
+    await user.click(within(stnCard).getByRole('button', { name: /^Cancel$/i }));
+    expect(within(stnCard).getByRole('button', { name: /Log Visit Today/i })).toBeInTheDocument();
+
+    // Tap 1 + Tap 2 logs the visit
+    await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+    await user.click(within(stnCard).getByRole('button', { name: /Confirm for Alice Carter/i }));
 
     await waitFor(() => {
       const updatedHeading = screen.getByRole('heading', {
-        name: /London Stansted \(STN\) Airside Pass/i,
+        name: /Stansted \(STN\) Airside Pass/i,
       });
       const updatedCard = updatedHeading.closest('article')!;
       expect(within(updatedCard).getByText(/Active · 60d left/i)).toBeInTheDocument();
@@ -280,7 +296,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.click(within(manCard).getByRole('button', { name: /Log Unpark Visit/i }));
 
     const dialog = await screen.findByRole('dialog');
-    const confirmBtn = within(dialog).getByRole('button', { name: /Confirm Unpark Visit/i });
+    const confirmBtn = within(dialog).getByRole('button', { name: /Confirm Unpark for Alice/i });
     expect(confirmBtn).toBeDisabled();
 
     const checkbox = within(dialog).getByRole('checkbox');
@@ -305,7 +321,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
 
-    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
     await user.selectOptions(screen.getByLabelText(/Active User/i), 'rrc-carol');
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
@@ -374,23 +390,53 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     render(<App dataService={failingService} />);
 
     const stnHeading = await screen.findByRole('heading', {
-      name: /London Stansted \(STN\) Airside Pass/i,
+      name: /Stansted \(STN\) Airside Pass/i,
     });
     const stnCard = stnHeading.closest('article')!;
     await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+    await user.click(within(stnCard).getByRole('button', { name: /Confirm for Alice Carter/i }));
 
     const alert = await screen.findByRole('alert');
     expect(alert).toHaveTextContent(/Pass is now Parked/i);
+  });
+
+  it('prompts "Who are you?" picker on first visit, persists selection, and warns when reassigning timer engineer', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-active-user');
+
+    render(<App dataService={dataService} />);
+
+    const picker = await screen.findByRole('dialog', { name: /Who are you\?/i });
+    await user.type(within(picker).getByLabelText(/Search engineers/i), 'Bob');
+    await user.click(within(picker).getByRole('button', { name: /Bob Singh/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
+    });
+    expect(localStorage.getItem('fse-active-user')).toBe('fse-bob');
+    const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
+    expect(userSelect.value).toBe('fse-bob');
+
+    // Open Edit modal on one of Bob's timers and reassign to Alice -> warning appears
+    const editBtn = screen.getAllByRole('button', { name: /^Edit /i })[0];
+    await user.click(editBtn);
+    const editDialog = await screen.findByRole('dialog');
+    expect(within(editDialog).getByText(/Timer for: Bob Singh/i)).toBeInTheDocument();
+
+    await user.selectOptions(within(editDialog).getByLabelText(/Field Service Engineer/i), 'fse-alice');
+    expect(
+      within(editDialog).getByText(/Reassigning timer from Bob Singh to Alice Carter/i)
+    ).toBeInTheDocument();
   });
 
   it('applies airport/status filters in RRC Grid view and opens RenewModal for FixedExpiry airport passes', async () => {
     const user = userEvent.setup();
     await dataService.createTimer(
       {
-        title: 'Newcastle (NCL) Fixed Expiry Badge',
+        title: 'Cardiff (CWL) Fixed Expiry Badge',
         category: 'Airport Pass',
-        airportCode: 'NCL',
-        airportName: 'Newcastle',
+        airportCode: 'CWL',
+        airportName: 'Cardiff',
         engineerId: 'fse-alice',
         mode: 'FixedExpiry',
         intervalDays: 365,
@@ -401,18 +447,18 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     );
 
     render(<App dataService={dataService} />);
-    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
     await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
 
-    // Filter to NCL only — grid should only show the NCL airport column header
-    await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'NCL');
+    // Filter to CWL only — grid should only show the CWL airport column header
+    await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'CWL');
     const grid = screen.getByTestId('airport-fse-grid');
-    expect(within(grid).getByText('NCL')).toBeInTheDocument();
+    expect(within(grid).getByText('CWL')).toBeInTheDocument();
     expect(within(grid).queryByText('LHR')).not.toBeInTheDocument();
 
-    // Click Alice's FixedExpiry NCL badge -> should open Renew Compliance Timer modal
+    // Click Alice's FixedExpiry CWL badge -> should open Renew Compliance Timer modal
     const aliceRow = within(grid).getByText('Alice Carter').closest('tr')!;
     const cellBtn = within(aliceRow).getByRole('button');
     await user.click(cellBtn);
@@ -424,16 +470,16 @@ describe('FSE Pass Tracker UI smoke tests', () => {
   it('allows adding and deleting users (FSE & RRC) via the Users modal', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
-    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
     // Add a new FSE user
     await user.click(screen.getByRole('button', { name: /Manage Users/i }));
     const dialog = await screen.findByRole('dialog');
 
-    await user.type(within(dialog).getByLabelText(/Full Name/i), 'Matt Thomson');
+    await user.type(within(dialog).getByLabelText(/Full Name/i), 'Alex Taylor');
     await user.selectOptions(within(dialog).getByLabelText(/Role/i), 'FSE');
     await user.type(within(dialog).getByLabelText(/Region/i), 'South East');
-    await user.type(within(dialog).getByLabelText(/Email/i), 'matt.thomson@fieldops.uk');
+    await user.type(within(dialog).getByLabelText(/Email/i), 'alex.taylor@example.test');
     await user.click(within(dialog).getByRole('button', { name: /^Create User$/i }));
 
     await waitFor(() => {
@@ -441,7 +487,23 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
 
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
-    expect(userSelect.value).toMatch(/^fse-matt-thomson/);
+    expect(userSelect.value).toMatch(/^fse-alex-taylor/);
+
+    // Add a new RRC user (Region field should be hidden)
+    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
+    const rrcDialog = await screen.findByRole('dialog');
+    await user.type(within(rrcDialog).getByLabelText(/Full Name/i), 'Sam Coordinator');
+    await user.selectOptions(within(rrcDialog).getByLabelText(/Role/i), 'RRC');
+    expect(within(rrcDialog).queryByLabelText(/Region/i)).not.toBeInTheDocument();
+    await user.type(within(rrcDialog).getByLabelText(/Email/i), 'sam.rrc@example.test');
+    await user.click(within(rrcDialog).getByRole('button', { name: /^Create User$/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(userSelect.value).toMatch(/^rrc-sam-coordinator/);
+    const samOption = Array.from(userSelect.options).find((o) => o.value === userSelect.value);
+    expect(samOption?.textContent).toBe('RRC: Sam Coordinator');
 
     // Delete an RRC user via the Delete Users tab
     await user.click(screen.getByRole('button', { name: /Manage Users/i }));
@@ -457,87 +519,101 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
   });
 
-  it('toggles between light and dark mode and persists the preference', async () => {
+  it('follows OS/browser colour scheme automatically without a manual light/dark toggle button', async () => {
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
+
+    expect(screen.queryByRole('button', { name: /Switch to dark mode/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Switch to light mode/i })).not.toBeInTheDocument();
+
+    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8');
+    expect(css).toContain('color-scheme: light dark;');
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
+    expect(css).toContain('--navy:          #1f4e78;');
+    expect(css).toContain('--page-bg:       #edf3f7;');
+    expect(css).toContain('--page-bg:       #121a21;');
+    expect(css).toContain('--card-bg:       #1b252e;');
+    expect(css).toContain('.text-red-700');
+    expect(css).toContain('.hover\\:text-slate-700:hover');
+    expect(css).toContain('.hover\\:text-slate-600:hover');
+  });
+
+  it('tracks 3-year Airside Driving Permits and 1-year Airside Van Passes in RRC Matrix table and grid', async () => {
     const user = userEvent.setup();
-    localStorage.removeItem('fse-theme');
-    document.documentElement.classList.remove('dark');
+    await dataService.createTimer(
+      {
+        title: 'Heathrow (LHR) Airside Driving Permit',
+        category: 'Airside Driving Permit',
+        airportCode: 'LHR',
+        airportName: 'Heathrow',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 1095,
+        warningDays: 60,
+        expiryDate: addDays(todayIso(), 1095),
+      },
+      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+    );
+    await dataService.createTimer(
+      {
+        title: 'Heathrow (LHR) Airside Van Pass',
+        category: 'Airside Van Pass',
+        airportCode: 'LHR',
+        airportName: 'Heathrow',
+        engineerId: 'fse-alice',
+        mode: 'FixedExpiry',
+        intervalDays: 365,
+        warningDays: 30,
+        expiryDate: addDays(todayIso(), 365),
+      },
+      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+    );
 
     render(<App dataService={dataService} />);
-    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    await user.click(screen.getByRole('button', { name: /Switch to dark mode/i }));
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(localStorage.getItem('fse-theme')).toBe('dark');
+    await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+    await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'LHR');
 
-    await user.click(screen.getByRole('button', { name: /Switch to light mode/i }));
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(localStorage.getItem('fse-theme')).toBe('light');
+    // Both ADP and Van Pass appear in Dispatch Table under default All Airside Passes
+    expect(screen.getByText(/Heathrow \(LHR\) Airside Driving Permit/i)).toBeInTheDocument();
+    expect(screen.getByText(/Heathrow \(LHR\) Airside Van Pass/i)).toBeInTheDocument();
+
+    // Switch to Airport x FSE Grid and verify stacked Pass / ADP / Van tags for Alice at LHR
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+    const grid = screen.getByTestId('airport-fse-grid');
+    expect(within(grid).getByText('ADP')).toBeInTheDocument();
+    expect(within(grid).getByText('Van')).toBeInTheDocument();
+
+    // Category filter works in Grid view to isolate Airside Driving Permits
+    await user.selectOptions(screen.getByLabelText(/Category Filter/i), 'Airside Driving Permit');
+    expect(within(grid).queryByText('Van')).not.toBeInTheDocument();
+    expect(within(grid).getByText(/1095d/i)).toBeInTheDocument();
   });
 
-  it('defaults to dark mode when OS prefers-color-scheme is dark and no saved theme exists', async () => {
+  it('opens RRC Dispatch Table pre-filtered when clicking TopBar summary pills', async () => {
     const user = userEvent.setup();
-    localStorage.removeItem('fse-theme');
-    document.documentElement.classList.remove('dark');
-    const origMatchMedia = window.matchMedia;
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes('dark'),
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    })) as typeof window.matchMedia;
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    try {
-      render(<App dataService={dataService} />);
-      await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
-      expect(document.documentElement.classList.contains('dark')).toBe(true);
+    // Click "Due Today" pill -> opens RRC Matrix Dispatch Table filtered to Due Today & All Categories
+    await user.click(screen.getByRole('button', { name: /Due Today:/i }));
+    expect(screen.getByRole('heading', { name: /RRC Dispatch Matrix/i })).toBeInTheDocument();
+    expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Due Today');
+    expect((screen.getByLabelText(/Category Filter/i) as HTMLSelectElement).value).toBe('All');
 
-      await user.click(screen.getByRole('button', { name: /Switch to light mode/i }));
-      expect(document.documentElement.classList.contains('dark')).toBe(false);
-      expect(localStorage.getItem('fse-theme')).toBe('light');
-    } finally {
-      window.matchMedia = origMatchMedia;
-    }
-  });
+    // Click "Parked / Expired" pill -> switches filter to Overdue
+    await user.click(screen.getByRole('button', { name: /Parked \/ Expired:/i }));
+    expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Overdue');
+    expect(screen.getAllByText(/Manchester \(MAN\) Airside Pass/i).length).toBeGreaterThan(0);
 
-  it('falls back to prefers-color-scheme dark even when localStorage throws SecurityError', async () => {
-    document.documentElement.classList.remove('dark');
-    const origMatchMedia = window.matchMedia;
-    const getItemSpy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => {
-      throw new DOMException('Blocked', 'SecurityError');
-    });
-    const setItemSpy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
-      throw new DOMException('Blocked', 'SecurityError');
-    });
-    window.matchMedia = ((query: string) => ({
-      matches: query.includes('dark'),
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    })) as typeof window.matchMedia;
+    // Click "Expiring Soon" pill -> switches filter to Expiring Soon
+    await user.click(screen.getByRole('button', { name: /Expiring Soon:/i }));
+    expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Expiring Soon');
 
-    try {
-      render(<App dataService={dataService} />);
-      await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
-      expect(document.documentElement.classList.contains('dark')).toBe(true);
-    } finally {
-      getItemSpy.mockRestore();
-      setItemSpy.mockRestore();
-      window.matchMedia = origMatchMedia;
-    }
-  });
-
-  it('defines dark-mode contrast overrides for red-700 error text and slate hover controls', () => {
-    const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8');
-    expect(css).toContain('.dark .text-red-700');
-    expect(css).toContain('.dark .hover\\:text-slate-700:hover');
-    expect(css).toContain('.dark .hover\\:text-slate-600:hover');
+    // Click top-left brand title/icon -> resets app fresh and opens "Who are you?" picker
+    await user.click(screen.getByRole('button', { name: /FSE Pass Tracker/i }));
+    expect(localStorage.getItem('fse-active-user')).toBeNull();
+    expect(await screen.findByRole('dialog', { name: /Who are you\?/i })).toBeInTheDocument();
   });
 });

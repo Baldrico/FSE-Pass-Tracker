@@ -1,16 +1,19 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck,
+  Car,
   Clock,
   Pencil,
   Plane,
   Plus,
   RefreshCw,
+  Truck,
+  UserCheck,
   Wrench,
 } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
-import type { TrackerItemWithStatus, UrgencyTier, UserProfile } from '../types/tracker';
+import { isAirsideCategory, type TrackerItemWithStatus, type UrgencyTier, type UserProfile } from '../types/tracker';
 
 interface MyTimersPageProps {
   activeUser: UserProfile;
@@ -50,16 +53,21 @@ export function MyTimersPage({
   );
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
 
   const targetEngineerId = activeUser.role === 'FSE' ? activeUser.id : inspectedFseId;
   const targetEngineer = users.find((u) => u.id === targetEngineerId) ?? fseUsers[0];
+
+  useEffect(() => {
+    setConfirmVisitId(null);
+  }, [targetEngineerId, activeUser.id]);
 
   const engineerTimers = useMemo(() => {
     return timers
       .filter((t) => t.engineerId === targetEngineerId)
       .filter((t) => {
-        if (categoryTab === 'airports') return t.category === 'Airport Pass';
-        if (categoryTab === 'compliance') return t.category !== 'Airport Pass';
+        if (categoryTab === 'airports') return isAirsideCategory(t.category);
+        if (categoryTab === 'compliance') return !isAirsideCategory(t.category);
         return true;
       })
       .sort((a, b) => {
@@ -73,14 +81,15 @@ export function MyTimersPage({
     const owned = timers.filter((t) => t.engineerId === targetEngineerId);
     return {
       total: owned.length,
-      airports: owned.filter((t) => t.category === 'Airport Pass').length,
-      compliance: owned.filter((t) => t.category !== 'Airport Pass').length,
+      airports: owned.filter((t) => isAirsideCategory(t.category)).length,
+      compliance: owned.filter((t) => !isAirsideCategory(t.category)).length,
       attention: owned.filter((t) => t.status !== 'Active').length,
     };
   }, [timers, targetEngineerId]);
 
   const handleQuickVisit = async (item: TrackerItemWithStatus) => {
     setBusyId(item.id);
+    setConfirmVisitId(null);
     try {
       await onLogVisitToday(item);
     } finally {
@@ -90,6 +99,38 @@ export function MyTimersPage({
 
   return (
     <section className="space-y-5">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
+          activeUser.role === 'RRC'
+            ? 'border-indigo-200 bg-indigo-50 text-indigo-900'
+            : 'border-emerald-200 bg-emerald-50 text-emerald-900'
+        }`}
+      >
+        <div className="flex flex-wrap items-center gap-2">
+          <UserCheck className="h-4 w-4 shrink-0" />
+          {activeUser.role === 'RRC' ? (
+            <span>
+              Acting as <strong>RRC: {activeUser.name}</strong> → Viewing{' '}
+              <strong>
+                {targetEngineer?.name ?? 'Engineer'}
+                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
+              </strong>
+            </span>
+          ) : (
+            <span>
+              Viewing your timers ·{' '}
+              <strong>
+                {targetEngineer?.name ?? activeUser.name}
+                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
+              </strong>
+            </span>
+          )}
+        </div>
+        <span className="text-[11px] opacity-80">
+          All visits &amp; edits here apply to <strong>{targetEngineer?.name ?? 'Engineer'}</strong>
+        </span>
+      </div>
+
       <div className="flex flex-col gap-4 rounded-xl border border-slate-200 bg-white p-4 shadow-sm sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex flex-wrap items-center gap-2">
@@ -195,12 +236,19 @@ export function MyTimersPage({
                       <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-500">
                         {item.category === 'Airport Pass' ? (
                           <Plane className="h-3.5 w-3.5 text-sky-600" />
+                        ) : item.category === 'Airside Driving Permit' ? (
+                          <Car className="h-3.5 w-3.5 text-emerald-700" />
+                        ) : item.category === 'Airside Van Pass' ? (
+                          <Truck className="h-3.5 w-3.5 text-amber-700" />
                         ) : (
                           <Wrench className="h-3.5 w-3.5 text-indigo-600" />
                         )}
-                        <span>{item.airportCode ? `${item.airportCode} · Airport Pass` : item.category}</span>
+                        <span>{item.airportCode ? `${item.airportCode} · ${item.category}` : item.category}</span>
                       </div>
                       <h3 className="mt-0.5 text-base font-bold text-slate-900">{item.title}</h3>
+                      <p className="mt-0.5 text-xs font-medium text-slate-500">
+                        Engineer: <span className="text-slate-700">{item.engineerName}</span>
+                      </p>
                     </div>
                     <StatusBadge item={item} />
                   </div>
@@ -231,25 +279,46 @@ export function MyTimersPage({
 
                 <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
                   {isInactivity && !isParked && (
-                    <>
-                      <button
-                        type="button"
-                        disabled={busyId === item.id}
-                        onClick={() => handleQuickVisit(item)}
-                        className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        <CalendarCheck className="h-4 w-4" />
-                        {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenVisitModal(item)}
-                        className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
-                      >
-                        <Clock className="h-4 w-4" />
-                        Backdate
-                      </button>
-                    </>
+                    confirmVisitId === item.id ? (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => handleQuickVisit(item)}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-sm font-semibold text-white hover:bg-amber-700 disabled:opacity-50"
+                        >
+                          <CalendarCheck className="h-4 w-4" />
+                          {busyId === item.id ? 'Logging...' : `Confirm for ${item.engineerName}`}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmVisitId(null)}
+                          className="inline-flex min-h-[44px] items-center justify-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <button
+                          type="button"
+                          disabled={busyId === item.id}
+                          onClick={() => setConfirmVisitId(item.id)}
+                          className="inline-flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <CalendarCheck className="h-4 w-4" />
+                          {busyId === item.id ? 'Logging...' : 'Log Visit Today'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onOpenVisitModal(item)}
+                          className="inline-flex min-h-[44px] items-center justify-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                        >
+                          <Clock className="h-4 w-4" />
+                          Backdate
+                        </button>
+                      </>
+                    )
                   )}
 
                   {isInactivity && isParked && (

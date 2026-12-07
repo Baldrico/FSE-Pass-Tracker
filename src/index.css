@@ -1,5 +1,84 @@
 @import "tailwindcss";
-@custom-variant dark (&:where(.dark, .dark *));
+
+/* =====================================================================
+   FSE SUITE COLOUR SCHEME (matched to TemplateBuilders_V4_1.html)
+   Follows OS / browser light & dark mode automatically.
+   ===================================================================== */
+:root {
+  color-scheme: light dark;
+
+  --navy:          #1f4e78;
+  --navy-dark:     #173a5c;
+  --heading:       #1f4e78;
+  --text:          #173a56;
+  --page-bg:       #edf3f7;
+  --card-bg:       #ffffff;
+  --card-border:   #d5e0e8;
+  --field-bg:      #ffffff;
+  --field-border:  #c6d3de;
+  --divider:       #e5edf2;
+  --progress:      #cfe9da;
+
+  --pill-bg:       #f5f8fb;
+  --pill-hover:    #e8eff5;
+  --pill-border:   #b8c9d8;
+
+  --green-bg:      #cfe9da;
+  --green-border:  #6fb38d;
+  --green-text:    #1f5e3c;
+
+  --orange-bg:     #f6dcc2;
+  --orange-border: #d9955a;
+  --orange-text:   #7f430c;
+
+  --ok:            #2e7d32;
+  --danger:        #a33a3a;
+  --danger-border: #d9a3a3;
+  --danger-bg:     #fbeeee;
+  --muted:         #6b8499;
+
+  --info-bg:       #e4eef6;
+  --info-border:   #9dbad3;
+  --info-text:     #173a56;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --navy:          #1f4e78;
+    --navy-dark:     #2a618f;
+    --heading:       #8fc1ea;
+    --text:          #dce6ee;
+    --page-bg:       #121a21;
+    --card-bg:       #1b252e;
+    --card-border:   #2c3a46;
+    --field-bg:      #121a21;
+    --field-border:  #3e5264;
+    --divider:       #2c3a46;
+    --progress:      #cfe9da;
+
+    --pill-bg:       #22303c;
+    --pill-hover:    #2b3b49;
+    --pill-border:   #3e5264;
+
+    --green-bg:      #1f4a34;
+    --green-border:  #4f9e74;
+    --green-text:    #bfe8d0;
+
+    --orange-bg:     #4a3220;
+    --orange-border: #b9773e;
+    --orange-text:   #f6d2ae;
+
+    --ok:            #7ccf86;
+    --danger:        #e58b8b;
+    --danger-border: #7a3b3b;
+    --danger-bg:     #3a2222;
+    --muted:         #8ea3b5;
+
+    --info-bg:       #1e3346;
+    --info-border:   #3e6383;
+    --info-text:     #cce2f5;
+  }
+}
 
 @keyframes pulseDarkRed {
   0%,
@@ -20,190 +99,232 @@
   font-weight: 700;
 }
 
-/* Cohesive dark mode palette across pages, tables, cards, and modals */
-.dark {
-  color-scheme: dark;
+/* Base layout & typography */
+body {
+  font-family: 'Segoe UI', Arial, sans-serif;
+  background-color: var(--page-bg);
+  color: var(--text);
 }
 
-.dark body,
-.dark .bg-slate-50 {
-  background-color: #0b1120;
-  color: #e2e8f0;
+/* Brand Navy Top Banner (matches TemplateBuilders .head / .nav-btn) */
+.app-banner {
+  background-color: var(--navy);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.18);
 }
 
-.dark .bg-white {
-  background-color: #131c31;
+.app-banner-icon {
+  background-color: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  color: var(--progress);
 }
 
-.dark .bg-slate-100 {
-  background-color: #1e293b;
+.app-banner-nav {
+  background-color: rgba(0, 0, 0, 0.18);
+  border: 1px solid rgba(255, 255, 255, 0.22);
 }
 
-.dark .bg-rose-50,
-.dark .bg-rose-50\/30 {
-  background-color: rgba(136, 19, 55, 0.25);
+.app-banner-tab {
+  color: rgba(255, 255, 255, 0.9);
 }
 
-.dark .bg-emerald-50 {
-  background-color: rgba(6, 78, 59, 0.35);
+.app-banner-tab:hover {
+  background-color: rgba(255, 255, 255, 0.2);
+  color: #ffffff;
 }
 
-.dark .bg-red-50 {
-  background-color: rgba(127, 29, 29, 0.35);
+.app-banner-tab-active,
+.app-banner-tab-active:hover {
+  background-color: #ffffff;
+  color: var(--navy);
 }
 
-.dark .bg-amber-50,
-.dark .bg-amber-50\/40 {
-  background-color: rgba(120, 53, 15, 0.3);
+.app-banner-select {
+  background-color: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  color: #ffffff;
 }
 
-.dark .hover\:bg-amber-50\/70:hover {
-  background-color: rgba(146, 64, 14, 0.4);
+.app-banner-select option,
+.app-banner-select optgroup {
+  background-color: var(--card-bg);
+  color: var(--text);
 }
 
-.dark .bg-emerald-100 {
-  background-color: rgba(16, 185, 129, 0.2);
+.app-banner-btn {
+  background-color: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.35);
 }
 
-.dark .text-emerald-800,
-.dark .text-emerald-700 {
-  color: #6ee7b7;
+.app-banner-btn:hover {
+  background-color: rgba(255, 255, 255, 0.24);
 }
 
-.dark .bg-amber-100,
-.dark .bg-amber-200 {
-  background-color: rgba(245, 158, 11, 0.25);
+/* Surfaces mapped to Template Builders tokens */
+.bg-slate-50 {
+  background-color: var(--page-bg);
 }
 
-.dark .text-amber-950 {
-  color: #fde68a;
+.bg-white {
+  background-color: var(--card-bg);
 }
 
-.dark .bg-blue-100 {
-  background-color: rgba(59, 130, 246, 0.22);
+.bg-slate-100 {
+  background-color: var(--pill-bg);
 }
 
-.dark .text-blue-800 {
-  color: #93c5fd;
+.hover\:bg-slate-50:hover,
+.hover\:bg-slate-50\/80:hover,
+.hover\:bg-slate-100:hover,
+.hover\:bg-slate-200\/70:hover,
+.disabled\:bg-slate-100:disabled {
+  background-color: var(--pill-hover);
 }
 
-.dark .bg-indigo-100 {
-  background-color: rgba(99, 102, 241, 0.24);
+/* Primary navy buttons */
+.bg-blue-600 {
+  background-color: var(--navy);
 }
 
-.dark .text-indigo-800 {
-  color: #c7d2fe;
+.hover\:bg-blue-700:hover {
+  background-color: var(--navy-dark);
 }
 
-.dark .bg-rose-100,
-.dark .hover\:bg-rose-100:hover {
-  background-color: rgba(244, 63, 94, 0.24);
+/* Borders & dividers */
+.border-slate-100,
+.border-slate-200 {
+  border-color: var(--card-border);
 }
 
-.dark .text-slate-900 {
-  color: #f1f5f9;
+.border-slate-300 {
+  border-color: var(--field-border);
 }
 
-.dark .text-slate-800 {
-  color: #e2e8f0;
+.ring-slate-200 {
+  --tw-ring-color: var(--card-border);
 }
 
-.dark .text-slate-700 {
-  color: #cbd5e1;
+.divide-slate-100 > :not(:last-child),
+.divide-slate-200 > :not(:last-child) {
+  border-color: var(--divider);
 }
 
-.dark .text-slate-600 {
-  color: #94a3b8;
+/* Text tokens */
+.text-slate-900,
+.text-slate-800,
+.text-slate-700 {
+  color: var(--text);
 }
 
-.dark .text-slate-500 {
-  color: #94a3b8;
+.text-slate-600,
+.text-slate-500 {
+  color: var(--muted);
 }
 
-.dark .text-emerald-900 {
-  color: #a7f3d0;
+.hover\:text-slate-900:hover,
+.hover\:text-slate-700:hover {
+  color: var(--heading);
 }
 
-.dark .text-red-900,
-.dark .text-red-800,
-.dark .text-red-700 {
-  color: #fecaca;
+.hover\:text-slate-600:hover {
+  color: var(--text);
 }
 
-.dark .hover\:text-slate-900:hover,
-.dark .hover\:text-slate-700:hover {
-  color: #f1f5f9;
+/* Sea-green accents (active / selected / FSE) */
+.bg-emerald-50,
+.bg-emerald-100,
+.hover\:bg-emerald-50:hover {
+  background-color: var(--green-bg);
 }
 
-.dark .hover\:text-slate-600:hover {
-  color: #cbd5e1;
+.border-emerald-200 {
+  border-color: var(--green-border);
 }
 
-.dark .text-rose-900,
-.dark .text-rose-800,
-.dark .text-rose-700 {
-  color: #fda4af;
+.text-emerald-900,
+.text-emerald-800,
+.text-emerald-700 {
+  color: var(--green-text);
 }
 
-.dark .text-amber-900,
-.dark .text-amber-800 {
-  color: #fde68a;
+/* Warm-orange accents (warnings / reminders) */
+.bg-amber-50,
+.bg-amber-50\/40,
+.bg-amber-100,
+.bg-amber-200,
+.hover\:bg-amber-50\/70:hover {
+  background-color: var(--orange-bg);
 }
 
-.dark .border-slate-100,
-.dark .border-slate-200 {
-  border-color: #243047;
+.border-amber-200,
+.border-orange-300,
+.border-yellow-300 {
+  border-color: var(--orange-border);
 }
 
-.dark .border-slate-300 {
-  border-color: #334155;
+.text-amber-950,
+.text-amber-900,
+.text-amber-800 {
+  color: var(--orange-text);
 }
 
-.dark .border-emerald-200 {
-  border-color: #065f46;
+/* Info / RRC accents (harmonised with navy) */
+.bg-indigo-50,
+.bg-indigo-100,
+.bg-blue-100,
+.hover\:bg-indigo-50:hover {
+  background-color: var(--info-bg);
 }
 
-.dark .border-red-200,
-.dark .border-red-300,
-.dark .border-rose-200,
-.dark .border-rose-300 {
-  border-color: #9f1239;
+.border-indigo-200 {
+  border-color: var(--info-border);
 }
 
-.dark .border-orange-300 {
-  border-color: #c2410c;
+.text-indigo-900,
+.text-indigo-800,
+.text-blue-800 {
+  color: var(--info-text);
 }
 
-.dark .border-yellow-300 {
-  border-color: #a16207;
+/* Danger / Parked / Error accents */
+.bg-red-50,
+.bg-rose-50,
+.bg-rose-50\/30,
+.bg-rose-100,
+.hover\:bg-rose-100:hover {
+  background-color: var(--danger-bg);
 }
 
-.dark .ring-slate-200 {
-  --tw-ring-color: #243047;
+.border-red-200,
+.border-red-300,
+.border-rose-200,
+.border-rose-300 {
+  border-color: var(--danger-border);
 }
 
-.dark .divide-slate-100 > :not(:last-child),
-.dark .divide-slate-200 > :not(:last-child) {
-  border-color: #243047;
+.text-red-900,
+.text-red-800,
+.text-red-700,
+.text-rose-900,
+.text-rose-800,
+.text-rose-700 {
+  color: var(--danger);
 }
 
-.dark .hover\:bg-slate-50:hover,
-.dark .hover\:bg-slate-50\/80:hover,
-.dark .hover\:bg-slate-100:hover,
-.dark .hover\:bg-slate-200\/70:hover,
-.dark .disabled\:bg-slate-100:disabled {
-  background-color: #1e293b;
+/* Inputs & form fields (outside top navy banner) */
+main input:not([type='checkbox']):not([type='radio']),
+main select,
+main textarea,
+[role='dialog'] input:not([type='checkbox']):not([type='radio']),
+[role='dialog'] select,
+[role='dialog'] textarea {
+  background-color: var(--field-bg);
+  color: var(--text);
+  border-color: var(--field-border);
 }
 
-.dark input:not([type='checkbox']):not([type='radio']),
-.dark select,
-.dark textarea {
-  background-color: #0f172a;
-  color: #f1f5f9;
-  border-color: #334155;
-}
-
-.dark input::placeholder,
-.dark textarea::placeholder {
-  color: #64748b;
+main input::placeholder,
+main textarea::placeholder,
+[role='dialog'] input::placeholder,
+[role='dialog'] textarea::placeholder {
+  color: var(--muted);
 }
