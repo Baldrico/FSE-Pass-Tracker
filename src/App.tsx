@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
-import { TopBar, type AppTab, type SummaryPillStatus, type ThemeMode } from './components/TopBar';
+import { TopBar, type AppTab, type SummaryPillStatus } from './components/TopBar';
 import { UserPickerModal } from './components/UserPickerModal';
 import { VisitModal } from './components/VisitModal';
 import { todayIso } from './domain/statusEngine';
@@ -76,36 +76,6 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
   const [matrixQuickFilter, setMatrixQuickFilter] = useState<MatrixQuickFilter | null>(null);
-  const [theme, setTheme] = useState<ThemeMode>(() => {
-    let saved: string | null = null;
-    try {
-      saved = localStorage.getItem('fse-theme');
-    } catch {
-      // ignore storage errors and fall through to matchMedia
-    }
-    if (saved === 'dark' || saved === 'light') return saved;
-    try {
-      if (
-        typeof window !== 'undefined' &&
-        typeof window.matchMedia === 'function' &&
-        window.matchMedia('(prefers-color-scheme: dark)').matches
-      ) {
-        return 'dark';
-      }
-    } catch {
-      // ignore matchMedia errors
-    }
-    return 'light';
-  });
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark');
-    try {
-      localStorage.setItem('fse-theme', theme);
-    } catch {
-      // ignore storage errors
-    }
-  }, [theme]);
 
   const handleSummaryPillClick = useCallback((status: SummaryPillStatus) => {
     setActiveTab('rrc-matrix');
@@ -304,8 +274,6 @@ export function App({ dataService = apiDataService }: AppProps) {
         onOpenAddUser={() => setAddUserModalOpen(true)}
         onSummaryPillClick={handleSummaryPillClick}
         onResetSession={handleResetSession}
-        theme={theme}
-        onToggleTheme={() => setTheme((t) => (t === 'dark' ? 'light' : 'dark'))}
         allTimers={timers}
       />
 

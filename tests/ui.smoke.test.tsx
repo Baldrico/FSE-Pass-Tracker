@@ -519,25 +519,19 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
   });
 
-  it('toggles light and dark theme with redesign tokens and persists selection', async () => {
-    const user = userEvent.setup();
+  it('follows OS/browser colour scheme automatically without a manual light/dark toggle button', async () => {
     render(<App dataService={dataService} />);
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    const toDarkBtn = screen.getByRole('button', { name: /Switch to dark mode/i });
-    await user.click(toDarkBtn);
-    expect(document.documentElement.classList.contains('dark')).toBe(true);
-    expect(localStorage.getItem('fse-theme')).toBe('dark');
-
-    const toLightBtn = screen.getByRole('button', { name: /Switch to light mode/i });
-    await user.click(toLightBtn);
-    expect(document.documentElement.classList.contains('dark')).toBe(false);
-    expect(localStorage.getItem('fse-theme')).toBe('light');
+    expect(screen.queryByRole('button', { name: /Switch to dark mode/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Switch to light mode/i })).not.toBeInTheDocument();
 
     const css = fs.readFileSync(path.resolve(process.cwd(), 'src/index.css'), 'utf-8');
+    expect(css).toContain('color-scheme: light dark;');
+    expect(css).toContain('@media (prefers-color-scheme: dark)');
     expect(css).toContain('--canvas: #f4f5f2;');
     expect(css).toContain('--canvas: #0e1216;');
-    expect(css).toContain('.dark .text-red-700');
+    expect(css).toContain('.text-red-700');
   });
 
   it('tracks 3-year Airside Driving Permits and 1-year Airside Van Passes in RRC Matrix table and grid', async () => {

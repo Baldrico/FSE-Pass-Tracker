@@ -1,9 +1,8 @@
-import { ClipboardList, Grid3X3, Moon, ShieldCheck, Sun, Users } from 'lucide-react';
+import { ClipboardList, Grid3X3, ShieldCheck, Users } from 'lucide-react';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
 export type SummaryPillStatus = 'Expiring Soon' | 'Due Today' | 'Overdue';
-export type ThemeMode = 'light' | 'dark';
 
 interface TopBarProps {
   activeTab: AppTab;
@@ -14,8 +13,6 @@ interface TopBarProps {
   onOpenAddUser: () => void;
   onSummaryPillClick: (status: SummaryPillStatus) => void;
   onResetSession: () => void;
-  theme: ThemeMode;
-  onToggleTheme: () => void;
   allTimers: TrackerItemWithStatus[];
 }
 
@@ -28,8 +25,6 @@ export function TopBar({
   onOpenAddUser,
   onSummaryPillClick,
   onResetSession,
-  theme,
-  onToggleTheme,
   allTimers,
 }: TopBarProps) {
   const expiringSoonCount = allTimers.filter(
@@ -165,19 +160,6 @@ export function TopBar({
           >
             <Users className="h-4 w-4" aria-hidden="true" />
             <span>Users</span>
-          </button>
-          <button
-            type="button"
-            onClick={onToggleTheme}
-            aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className={`${ghostButton} w-11 px-0`}
-          >
-            {theme === 'dark' ? (
-              <Sun className="h-4 w-4 text-brand" aria-hidden="true" />
-            ) : (
-              <Moon className="h-4 w-4" aria-hidden="true" />
-            )}
           </button>
         </div>
       </div>
