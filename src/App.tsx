@@ -1,0 +1,267 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { RenewModal } from './components/RenewModal';
+import { TimerFormModal } from './components/TimerFormModal';
+import { TopBar, type AppTab } from './components/TopBar';
+import { VisitModal } from './components/VisitModal';
+import { todayIso } from './domain/statusEngine';
+import { ActivityLogPage } from './pages/ActivityLogPage';
+import { MyTimersPage } from './pages/MyTimersPage';
+import { RrcMatrixPage } from './pages/RrcMatrixPage';
+import { apiDataService, type IDataService } from './services/DataService';
+import type {
+  ActivityLogEntry,
+  ActorContext,
+  CreateTimerInput,
+  LogVisitInput,
+  RenewTimerInput,
+  TimerTemplate,
+  TrackerItemWithStatus,
+  UpdateTimerInput,
+  UserProfile,
+} from './types/tracker';
+
+interface AppProps {
+  dataService?: IDataService;
+}
+
+interface FormModalState {
+  existingItem: TrackerItemWithStatus | null;
+  defaultEngineerId: string;
+  prefillAirportCode?: string | null;
+}
+
+export function App({ dataService = apiDataService }: AppProps) {
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [templates, setTemplates] = useState<TimerTemplate[]>([]);
+  const [timers, setTimers] = useState<TrackerItemWithStatus[]>([]);
+  const [auditLog, setAuditLog] = useState<ActivityLogEntry[]>([]);
+  const [activeUserId, setActiveUserId] = useState<string>('fse-alice');
+  const [activeTab, setActiveTab] = useState<AppTab>('my-timers');
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
+  const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
+  const [formModal, setFormModal] = useState<FormModalState | null>(null);
+
+  const showToast = useCallback((message: string) => {
+    setToast(message);
+    window.setTimeout(() => {
+      setToast((current) => (current === message ? null : current));
+    }, 4000);
+  }, []);
+
+  const refreshData = useCallback(async () => {
+    const [u, tpl, t, log] = await Promise.all([
+      dataService.getUsers(),
+      dataService.getTemplates(),
+      dataService.getTimers(),
+      dataService.getAuditLog(),
+    ]);
+    setUsers(u);
+    setTemplates(tpl);
+    setTimers(t);
+    setAuditLog(log);
+  }, [dataService]);
+
+  useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        await refreshData();
+        if (mounted) setLoadError(null);
+      } catch (err) {
+        if (mounted) {
+          setLoadError(err instanceof Error ? err.message : 'Failed to load tracker data.');
+        }
+      } finally {
+        if (mounted) setLoading(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, [refreshData]);
+
+  const activeUser: UserProfile = useMemo(() => {
+    return (
+      users.find((u) => u.id === activeUserId) ??
+      users[0] ?? {
+        id: 'fse-alice',
+        name: 'Alice Carter',
+        email: 'fse-alice@example.test',
+        role: 'FSE',
+        region: 'South East',
+      }
+    );
+  }, [users, activeUserId]);
+
+  const actor: ActorContext = useMemo(
+    () => ({ id: activeUser.id, name: activeUser.name, role: activeUser.role }),
+    [activeUser]
+  );
+
+  const handleLogVisitToday = async (item: TrackerItemWithStatus) => {
+    await dataService.logVisit(
+      item.id,
+      { activityDate: todayIso(), notes: 'One-tap visit logged today' },
+      actor
+    );
+    await refreshData();
+    showToast(`Logged today's visit for ${item.title}`);
+  };
+
+  const handleSubmitVisitModal = async (input: LogVisitInput) => {
+    if (!visitModalItem) return;
+    await dataService.logVisit(visitModalItem.id, input, actor);
+    await refreshData();
+    showToast(
+      input.isUnpark
+        ? `Unparked ${visitModalItem.title}`
+        : `Recorded visit on ${input.activityDate} for ${visitModalItem.title}`
+    );
+  };
+
+  const handleSubmitRenewModal = async (input: RenewTimerInput) => {
+    if (!renewModalItem) return;
+    await dataService.renewTimer(renewModalItem.id, input, actor);
+    await refreshData();
+    showToast(`Renewed ${renewModalItem.title} until ${input.newExpiryDate}`);
+  };
+
+  const handleCreateTimer = async (input: CreateTimerInput) => {
+    await dataService.createTimer(input, actor);
+    await refreshData();
+    showToast(`Added ${input.title}`);
+  };
+
+  const handleUpdateTimer = async (id: string, input: UpdateTimerInput) => {
+    await dataService.updateTimer(id, input, actor);
+    await refreshData();
+    showToast('Timer updated');
+  };
+
+  const handleArchiveTimer = async (id: string) => {
+    await dataService.archiveTimer(id, actor);
+    await refreshData();
+    showToast('Timer archived');
+  };
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 text-sm text-slate-600">
+        Loading FSE Pass Tracker...
+      </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 p-4">
+        <div className="max-w-md rounded-xl border border-red-200 bg-white p-6 text-center shadow-sm">
+          <h1 className="text-base font-bold text-red-700">Unable to load FSE Pass Tracker</h1>
+          <p className="mt-2 text-sm text-slate-600">{loadError}</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <TopBar
+        activeTab={activeTab}
+        onTabChange={setActiveTab}
+        users={users}
+        activeUser={activeUser}
+        onUserChange={setActiveUserId}
+        allTimers={timers}
+      />
+
+      <main className="mx-auto max-w-7xl px-4 py-6">
+        {toast && (
+          <div
+            role="status"
+            className="mb-4 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm font-medium text-emerald-900 shadow-sm"
+          >
+            {toast}
+          </div>
+        )}
+
+        {activeTab === 'my-timers' && (
+          <MyTimersPage
+            activeUser={activeUser}
+            users={users}
+            timers={timers}
+            onLogVisitToday={handleLogVisitToday}
+            onOpenVisitModal={setVisitModalItem}
+            onOpenRenewModal={setRenewModalItem}
+            onOpenAddModal={(engineerId) =>
+              setFormModal({ existingItem: null, defaultEngineerId: engineerId })
+            }
+            onOpenEditModal={(item) =>
+              setFormModal({ existingItem: item, defaultEngineerId: item.engineerId })
+            }
+          />
+        )}
+
+        {activeTab === 'rrc-matrix' && (
+          <RrcMatrixPage
+            users={users}
+            templates={templates}
+            timers={timers}
+            onLogVisitToday={handleLogVisitToday}
+            onOpenVisitModal={setVisitModalItem}
+            onOpenRenewModal={setRenewModalItem}
+            onOpenEditModal={(item) =>
+              setFormModal({ existingItem: item, defaultEngineerId: item.engineerId })
+            }
+            onOpenAddModal={(engineerId, airportCode) =>
+              setFormModal({
+                existingItem: null,
+                defaultEngineerId: engineerId,
+                prefillAirportCode: airportCode ?? null,
+              })
+            }
+          />
+        )}
+
+        {activeTab === 'activity-log' && (
+          <ActivityLogPage entries={auditLog} users={users} />
+        )}
+      </main>
+
+      {visitModalItem && (
+        <VisitModal
+          item={visitModalItem}
+          onClose={() => setVisitModalItem(null)}
+          onSubmit={handleSubmitVisitModal}
+        />
+      )}
+
+      {renewModalItem && (
+        <RenewModal
+          item={renewModalItem}
+          onClose={() => setRenewModalItem(null)}
+          onSubmit={handleSubmitRenewModal}
+        />
+      )}
+
+      {formModal && (
+        <TimerFormModal
+          existingItem={formModal.existingItem}
+          templates={templates}
+          users={users}
+          defaultEngineerId={formModal.defaultEngineerId}
+          prefillAirportCode={formModal.prefillAirportCode}
+          onClose={() => setFormModal(null)}
+          onCreate={handleCreateTimer}
+          onUpdate={handleUpdateTimer}
+          onArchive={handleArchiveTimer}
+        />
+      )}
+    </div>
+  );
+}
+
+export default App;

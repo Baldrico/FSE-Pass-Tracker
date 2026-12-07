@@ -1,5 +1,3 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { addDays, todayIso } from '../src/domain/statusEngine';
 import type {
   ActivityLogEntry,
@@ -356,17 +354,22 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
 // CLI execution: `tsx server/seed.ts --reset`
 const isDirectCli =
   typeof process !== 'undefined' &&
-  process.argv[1] &&
-  path.basename(process.argv[1]).startsWith('seed.');
+  Array.isArray(process.argv) &&
+  typeof process.argv[1] === 'string' &&
+  /(?:^|[\\/])seed\.ts$/.test(process.argv[1]);
 
 if (isDirectCli && process.argv.includes('--reset')) {
-  const targetPath = path.resolve(process.cwd(), 'server/data/store.json');
-  fs.mkdirSync(path.dirname(targetPath), { recursive: true });
-  const data = buildSeedStore();
-  const tmpPath = `${targetPath}.tmp.${process.pid}`;
-  fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmpPath, targetPath);
-  console.log(
-    `Seeded ${targetPath}: ${data.users.length} users, ${data.templates.length} templates, ${data.items.length} timers, ${data.auditLog.length} audit entries.`
-  );
+  void (async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const targetPath = path.resolve(process.cwd(), 'server/data/store.json');
+    fs.mkdirSync(path.dirname(targetPath), { recursive: true });
+    const data = buildSeedStore();
+    const tmpPath = `${targetPath}.tmp.${process.pid}`;
+    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+    fs.renameSync(tmpPath, targetPath);
+    console.log(
+      `Seeded ${targetPath}: ${data.users.length} users, ${data.templates.length} templates, ${data.items.length} timers, ${data.auditLog.length} audit entries.`
+    );
+  })();
 }

@@ -1,0 +1,314 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { buildSeedStore } from '../server/seed';
+import { App } from '../src/App';
+import {
+  addDays,
+  applyRenewalToTimer,
+  applyVisitToTimer,
+  computeTimerStatus,
+  todayIso,
+} from '../src/domain/statusEngine';
+import type { IDataService } from '../src/services/DataService';
+import type {
+  ActorContext,
+  AuditFilter,
+  CreateTimerInput,
+  LogVisitInput,
+  RenewTimerInput,
+  TimerFilter,
+  TrackerItem,
+  UpdateTimerInput,
+} from '../src/types/tracker';
+
+function createInMemoryDataService(): IDataService {
+  const today = todayIso();
+  const data = buildSeedStore(today);
+  let seq = 1;
+
+  return {
+    getUsers: async () => [...data.users],
+    getTemplates: async () => [...data.templates],
+    getTimers: async (filters: TimerFilter = {}) =>
+      data.items
+        .filter((item) => (filters.includeArchived ? true : !item.isArchived))
+        .filter((item) => (filters.engineerId ? item.engineerId === filters.engineerId : true))
+        .map((item) => computeTimerStatus(item, today))
+        .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate)),
+    createTimer: async (input: CreateTimerInput, actor: ActorContext) => {
+      const engineer = data.users.find((u) => u.id === input.engineerId)!;
+      const lastActivityDate = input.lastActivityDate ?? today;
+      const expiryDate =
+        input.mode === 'Inactivity' && input.intervalDays
+          ? addDays(lastActivityDate, input.intervalDays)
+          : input.expiryDate ?? today;
+      const item: TrackerItem = {
+        id: `mem-item-${seq++}`,
+        title: input.title,
+        category: input.category,
+        airportCode: input.airportCode ?? null,
+        airportName: input.airportName ?? null,
+        engineerId: engineer.id,
+        engineerName: engineer.name,
+        mode: input.mode,
+        intervalDays: input.intervalDays ?? null,
+        warningDays: input.warningDays,
+        lastActivityDate,
+        expiryDate,
+        notes: input.notes ?? '',
+        isArchived: false,
+        updatedAt: new Date().toISOString(),
+        updatedBy: actor.name,
+      };
+      data.items.push(item);
+      data.auditLog.unshift({
+        id: `mem-audit-${seq++}`,
+        trackerItemId: item.id,
+        itemTitle: item.title,
+        category: item.category,
+        airportCode: item.airportCode,
+        engineerId: item.engineerId,
+        engineerName: item.engineerName,
+        actionType: 'Created',
+        activityDate: lastActivityDate,
+        loggedTimestamp: new Date().toISOString(),
+        loggedById: actor.id,
+        loggedByName: actor.name,
+        previousExpiryDate: null,
+        newExpiryDate: item.expiryDate,
+        notes: item.notes,
+      });
+      return computeTimerStatus(item, today);
+    },
+    updateTimer: async (id: string, input: UpdateTimerInput, actor: ActorContext) => {
+      const item = data.items.find((i) => i.id === id)!;
+      const prev = item.expiryDate;
+      if (input.title !== undefined) item.title = input.title;
+      if (input.notes !== undefined) item.notes = input.notes;
+      item.updatedAt = new Date().toISOString();
+      item.updatedBy = actor.name;
+      data.auditLog.unshift({
+        id: `mem-audit-${seq++}`,
+        trackerItemId: item.id,
+        itemTitle: item.title,
+        category: item.category,
+        airportCode: item.airportCode,
+        engineerId: item.engineerId,
+        engineerName: item.engineerName,
+        actionType: 'Updated',
+        activityDate: today,
+        loggedTimestamp: new Date().toISOString(),
+        loggedById: actor.id,
+        loggedByName: actor.name,
+        previousExpiryDate: prev,
+        newExpiryDate: item.expiryDate,
+        notes: item.notes,
+      });
+      return computeTimerStatus(item, today);
+    },
+    archiveTimer: async (id: string, actor: ActorContext) => {
+      const item = data.items.find((i) => i.id === id)!;
+      item.isArchived = true;
+      item.updatedBy = actor.name;
+    },
+    logVisit: async (id: string, input: LogVisitInput, actor: ActorContext) => {
+      const item = data.items.find((i) => i.id === id)!;
+      const prev = item.expiryDate;
+      const { updatedFields, actionType } = applyVisitToTimer(item, input, today);
+      item.lastActivityDate = updatedFields.lastActivityDate;
+      item.expiryDate = updatedFields.expiryDate;
+      item.updatedBy = actor.name;
+      data.auditLog.unshift({
+        id: `mem-audit-${seq++}`,
+        trackerItemId: item.id,
+        itemTitle: item.title,
+        category: item.category,
+        airportCode: item.airportCode,
+        engineerId: item.engineerId,
+        engineerName: item.engineerName,
+        actionType,
+        activityDate: input.activityDate,
+        loggedTimestamp: new Date().toISOString(),
+        loggedById: actor.id,
+        loggedByName: actor.name,
+        previousExpiryDate: prev,
+        newExpiryDate: item.expiryDate,
+        notes: input.notes ?? '',
+      });
+      return computeTimerStatus(item, today);
+    },
+    renewTimer: async (id: string, input: RenewTimerInput, actor: ActorContext) => {
+      const item = data.items.find((i) => i.id === id)!;
+      const prev = item.expiryDate;
+      const updatedFields = applyRenewalToTimer(item, input, today);
+      item.lastActivityDate = updatedFields.lastActivityDate;
+      item.expiryDate = updatedFields.expiryDate;
+      item.updatedBy = actor.name;
+      data.auditLog.unshift({
+        id: `mem-audit-${seq++}`,
+        trackerItemId: item.id,
+        itemTitle: item.title,
+        category: item.category,
+        airportCode: item.airportCode,
+        engineerId: item.engineerId,
+        engineerName: item.engineerName,
+        actionType: 'Renewal',
+        activityDate: updatedFields.lastActivityDate ?? today,
+        loggedTimestamp: new Date().toISOString(),
+        loggedById: actor.id,
+        loggedByName: actor.name,
+        previousExpiryDate: prev,
+        newExpiryDate: item.expiryDate,
+        notes: input.notes ?? '',
+      });
+      return computeTimerStatus(item, today);
+    },
+    getAuditLog: async (_filters?: AuditFilter) => [...data.auditLog],
+    resetSeed: async () => ({ ok: true, count: data.items.length }),
+  };
+}
+
+describe('FSE Pass Tracker UI smoke tests', () => {
+  let dataService: IDataService;
+
+  beforeEach(() => {
+    dataService = createInMemoryDataService();
+  });
+
+  it('renders Alice Carter timers with all 6 visual urgency tiers including flashing PARKS TODAY', async () => {
+    render(<App dataService={dataService} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/London Heathrow \(LHR\) Airside Pass/i)).toBeInTheDocument();
+    });
+
+    const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
+    expect(userSelect.value).toBe('fse-alice');
+
+    expect(document.querySelector('[data-urgency="green"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-urgency="yellow"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-urgency="orange"]')).toBeInTheDocument();
+    expect(document.querySelector('[data-urgency="red"]')).toBeInTheDocument();
+    const flashing = document.querySelector('[data-urgency="flashing"]');
+    expect(flashing).toBeInTheDocument();
+    expect(flashing).toHaveClass('urgency-flashing');
+    expect(flashing?.textContent).toMatch(/PARKS TODAY/i);
+    expect(document.querySelector('[data-urgency="overdue"]')).toBeInTheDocument();
+  });
+
+  it('allows one-tap Log Visit Today to reset an expiring pass to Active (green)', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    const stnHeading = await screen.findByText(/London Stansted \(STN\) Airside Pass/i);
+    const stnCard = stnHeading.closest('article')!;
+    expect(within(stnCard).getByText(/Urgent · 2d left/i)).toBeInTheDocument();
+
+    await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+
+    await waitFor(() => {
+      const updatedHeading = screen.getByRole('heading', {
+        name: /London Stansted \(STN\) Airside Pass/i,
+      });
+      const updatedCard = updatedHeading.closest('article')!;
+      expect(within(updatedCard).getByText(/Active · 60d left/i)).toBeInTheDocument();
+    });
+  });
+
+  it('requires Pass Dept checkbox confirmation to unpark a Parked pass', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    const manHeading = await screen.findByRole('heading', {
+      name: /Manchester \(MAN\) Airside Pass/i,
+    });
+    const manCard = manHeading.closest('article')!;
+    expect(within(manCard).getByText(/PARKED · 8d ago/)).toBeInTheDocument();
+
+    await user.click(within(manCard).getByRole('button', { name: /Log Unpark Visit/i }));
+
+    const dialog = await screen.findByRole('dialog');
+    const confirmBtn = within(dialog).getByRole('button', { name: /Confirm Unpark Visit/i });
+    expect(confirmBtn).toBeDisabled();
+
+    const checkbox = within(dialog).getByRole('checkbox');
+    await user.click(checkbox);
+    expect(confirmBtn).toBeEnabled();
+
+    await user.click(confirmBtn);
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    await waitFor(() => {
+      const updatedMan = screen
+        .getByRole('heading', { name: /Manchester \(MAN\) Airside Pass/i })
+        .closest('article')!;
+      expect(within(updatedMan).getByText(/Active · 60d left/i)).toBeInTheDocument();
+    });
+  });
+
+  it('lets RRC Carol filter LGW, toggle Airport x FSE Grid, and logs RRC-attributed edits in Activity Log', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    await screen.findByText(/London Heathrow \(LHR\) Airside Pass/i);
+
+    await user.selectOptions(screen.getByLabelText(/Active User/i), 'rrc-carol');
+    await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+
+    const airportFilter = await screen.findByLabelText(/Airport Filter/i);
+    await user.selectOptions(airportFilter, 'LGW');
+
+    await waitFor(() => {
+      const rows = screen.getAllByRole('row');
+      expect(rows.length).toBeGreaterThan(2);
+    });
+
+    const editButtons = screen.getAllByRole('button', { name: /^Edit$/i });
+    await user.click(editButtons[0]);
+
+    const dialog = await screen.findByRole('dialog');
+    const notesBox = within(dialog).getByLabelText(/Notes/i);
+    await user.clear(notesBox);
+    await user.type(notesBox, 'RRC Gatwick dispatch verified');
+    await user.click(within(dialog).getByRole('button', { name: /Save Changes/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId('airport-fse-grid')).toBeInTheDocument();
+    });
+
+    await user.click(screen.getByRole('button', { name: /Activity Log/i }));
+    await waitFor(() => {
+      expect(screen.getByText(/RRC Gatwick dispatch verified/i)).toBeInTheDocument();
+    });
+    const logRow = screen.getByText(/RRC Gatwick dispatch verified/i).closest('tr')!;
+    expect(within(logRow).getByText(/Carol Davies/i)).toBeInTheDocument();
+  });
+
+  it('contains zero direct fetch() calls outside src/services/DataService.ts', () => {
+    const rawSources = import.meta.glob('../src/**/*.{ts,tsx}', {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }) as Record<string, string>;
+
+    const offenders: string[] = [];
+    for (const [filePath, content] of Object.entries(rawSources)) {
+      if (filePath.endsWith('/services/DataService.ts')) continue;
+      if (/\bfetch\s*\(/.test(content)) {
+        offenders.push(filePath);
+      }
+    }
+
+    expect(Object.keys(rawSources).length).toBeGreaterThan(5);
+    expect(offenders).toEqual([]);
+  });
+});
