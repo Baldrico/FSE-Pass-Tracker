@@ -53,6 +53,10 @@ export class JsonStore {
     return todayIso(this.clock());
   }
 
+  getToday(): string {
+    return this.today();
+  }
+
   private nowIso(): string {
     return this.clock().toISOString();
   }
