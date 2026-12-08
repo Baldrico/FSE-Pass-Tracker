@@ -193,7 +193,6 @@ function createInMemoryDataService(): IDataService {
       return computeTimerStatus(item, today);
     },
     getAuditLog: async (_filters?: AuditFilter) => [...data.auditLog],
-    resetSeed: async () => ({ ok: true, count: data.items.length }),
   };
 }
 

@@ -1,3 +1,4 @@
+/** Server entrypoint: binds the Express API + SPA bundle on 0.0.0.0:PORT. */
 import path from 'node:path';
 import { createApp } from './app';
 import { JsonStore } from './store';

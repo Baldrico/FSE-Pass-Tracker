@@ -136,7 +136,10 @@
   outline-offset: 2px;
 }
 
-/* Dark-mode overrides for the remaining slate-based utilities (used by the modals) */
+/*
+ * Dark-mode overrides for Tailwind slate/status utility classes still used
+ * inside modal dialogs (pages use the semantic design tokens above).
+ */
 @media (prefers-color-scheme: dark) {
   body,
   .bg-slate-50 {
@@ -152,8 +155,7 @@
     background-color: var(--sunken);
   }
 
-  .bg-rose-50,
-  .bg-rose-50\/30 {
+  .bg-rose-50 {
     background-color: rgba(136, 19, 55, 0.25);
   }
 
@@ -165,51 +167,23 @@
     background-color: rgba(127, 29, 29, 0.35);
   }
 
-  .bg-amber-50,
-  .bg-amber-50\/40 {
+  .bg-amber-50 {
     background-color: rgba(120, 53, 15, 0.3);
-  }
-
-  .hover\:bg-amber-50\/70:hover {
-    background-color: rgba(146, 64, 14, 0.4);
   }
 
   .bg-emerald-100 {
     background-color: rgba(16, 185, 129, 0.2);
   }
 
-  .text-emerald-800,
   .text-emerald-700 {
     color: #6ee7b7;
-  }
-
-  .bg-amber-100,
-  .bg-amber-200 {
-    background-color: rgba(245, 158, 11, 0.25);
-  }
-
-  .text-amber-950 {
-    color: #fde68a;
-  }
-
-  .bg-blue-100 {
-    background-color: rgba(59, 130, 246, 0.22);
-  }
-
-  .text-blue-800 {
-    color: #93c5fd;
   }
 
   .bg-indigo-50 {
     background-color: rgba(99, 102, 241, 0.16);
   }
 
-  .bg-indigo-100 {
-    background-color: rgba(99, 102, 241, 0.24);
-  }
-
-  .text-indigo-900,
-  .text-indigo-800 {
+  .text-indigo-900 {
     color: #c7d2fe;
   }
 
@@ -217,7 +191,6 @@
     border-color: rgba(99, 102, 241, 0.4);
   }
 
-  .bg-rose-100,
   .hover\:bg-rose-100:hover {
     background-color: rgba(244, 63, 94, 0.24);
   }
@@ -234,10 +207,7 @@
     color: #cbd5e1;
   }
 
-  .text-slate-600 {
-    color: #94a3b8;
-  }
-
+  .text-slate-600,
   .text-slate-500 {
     color: #94a3b8;
   }
@@ -246,7 +216,6 @@
     color: #a7f3d0;
   }
 
-  .text-red-900,
   .text-red-800,
   .text-red-700 {
     color: #fecaca;
@@ -262,18 +231,17 @@
   }
 
   .text-rose-900,
-  .text-rose-800,
   .text-rose-700 {
     color: #fda4af;
   }
 
-  .text-amber-900,
-  .text-amber-800 {
+  .text-amber-900 {
     color: #fde68a;
   }
 
   .border-slate-100,
-  .border-slate-200 {
+  .border-slate-200,
+  .border-slate-200\/80 {
     border-color: var(--line);
   }
 
@@ -286,34 +254,21 @@
   }
 
   .border-red-200,
-  .border-red-300,
-  .border-rose-200,
-  .border-rose-300 {
+  .border-rose-200 {
     border-color: #9f1239;
-  }
-
-  .border-orange-300 {
-    border-color: #c2410c;
-  }
-
-  .border-yellow-300 {
-    border-color: #a16207;
   }
 
   .ring-slate-200 {
     --tw-ring-color: #243047;
   }
 
-  .divide-slate-100 > :not(:last-child),
-  .divide-slate-200 > :not(:last-child) {
+  .divide-slate-100 > :not(:last-child) {
     border-color: #243047;
   }
 
   .hover\:bg-slate-50:hover,
-  .hover\:bg-slate-50\/80:hover,
   .hover\:bg-slate-100:hover,
-  .hover\:bg-slate-200\/70:hover,
-  .disabled\:bg-slate-100:disabled {
+  .hover\:bg-slate-200\/70:hover {
     background-color: #1e293b;
   }
 

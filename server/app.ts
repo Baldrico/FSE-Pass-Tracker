@@ -1,3 +1,7 @@
+/**
+ * Express HTTP server exposing the /api REST endpoints and serving the built
+ * Vite SPA static bundle when `options.staticDir` is present.
+ */
 import fs from 'node:fs';
 import path from 'node:path';
 import cors from 'cors';
@@ -11,30 +15,29 @@ import type {
 } from '../src/types/tracker';
 import { JsonStore, NotFoundError } from './store';
 
-export interface CreateAppOptions {
+interface CreateAppOptions {
   staticDir?: string;
 }
 
+/**
+ * Resolves the acting user from x-actor-* headers (primary), request body fallback,
+ * or default seed/first user for unauthenticated API or test calls.
+ */
 function extractActor(req: Request, store: JsonStore): ActorContext {
   const headerId = req.header('x-actor-id');
   const headerName = req.header('x-actor-name');
 
   if (headerId && headerName) {
-    return {
-      id: headerId,
-      name: headerName,
-    };
+    return { id: headerId, name: headerName };
   }
 
   const bodyActor = req.body?.actor as Partial<ActorContext> | undefined;
   if (bodyActor?.id && bodyActor?.name) {
-    return {
-      id: bodyActor.id,
-      name: bodyActor.name,
-    };
+    return { id: bodyActor.id, name: bodyActor.name };
   }
 
-  const fallback = store.getUsers().find((u) => u.id === 'fse-alice') ?? store.getUsers()[0];
+  const users = store.getUsers();
+  const fallback = users.find((u) => u.id === 'fse-alice') ?? users[0];
   return {
     id: fallback?.id ?? 'system',
     name: fallback?.name ?? 'System User',
@@ -61,23 +64,12 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.getUsers());
   });
 
-  app.post('/api/users', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const created = store.createUser(req.body);
-      res.status(201).json(created);
-    } catch (err) {
-      next(err);
-    }
+  app.post('/api/users', (req: Request, res: Response) => {
+    res.status(201).json(store.createUser(req.body));
   });
 
-  app.delete('/api/users/:id', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      const result = store.deleteUser(req.params.id, actor);
-      res.json(result);
-    } catch (err) {
-      next(err);
-    }
+  app.delete('/api/users/:id', (req: Request, res: Response) => {
+    res.json(store.deleteUser(req.params.id, extractActor(req, store)));
   });
 
   app.get('/api/templates', (_req: Request, res: Response) => {
@@ -96,54 +88,25 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.getTimers(filters));
   });
 
-  app.post('/api/timers', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      const created = store.createTimer(req.body, actor);
-      res.status(201).json(created);
-    } catch (err) {
-      next(err);
-    }
+  app.post('/api/timers', (req: Request, res: Response) => {
+    res.status(201).json(store.createTimer(req.body, extractActor(req, store)));
   });
 
-  app.patch('/api/timers/:id', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      const updated = store.updateTimer(req.params.id, req.body, actor);
-      res.json(updated);
-    } catch (err) {
-      next(err);
-    }
+  app.patch('/api/timers/:id', (req: Request, res: Response) => {
+    res.json(store.updateTimer(req.params.id, req.body, extractActor(req, store)));
   });
 
-  app.delete('/api/timers/:id', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      store.archiveTimer(req.params.id, actor);
-      res.status(204).send();
-    } catch (err) {
-      next(err);
-    }
+  app.delete('/api/timers/:id', (req: Request, res: Response) => {
+    store.archiveTimer(req.params.id, extractActor(req, store));
+    res.status(204).send();
   });
 
-  app.post('/api/timers/:id/visit', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      const updated = store.logVisit(req.params.id, req.body, actor);
-      res.json(updated);
-    } catch (err) {
-      next(err);
-    }
+  app.post('/api/timers/:id/visit', (req: Request, res: Response) => {
+    res.json(store.logVisit(req.params.id, req.body, extractActor(req, store)));
   });
 
-  app.post('/api/timers/:id/renew', (req: Request, res: Response, next: NextFunction) => {
-    try {
-      const actor = extractActor(req, store);
-      const updated = store.renewTimer(req.params.id, req.body, actor);
-      res.json(updated);
-    } catch (err) {
-      next(err);
-    }
+  app.post('/api/timers/:id/renew', (req: Request, res: Response) => {
+    res.json(store.renewTimer(req.params.id, req.body, extractActor(req, store)));
   });
 
   app.get('/api/audit', (req: Request, res: Response) => {
@@ -160,29 +123,24 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.resetToSeed());
   });
 
-  // Catch-all for unknown /api routes
+  // Explicit JSON 404 for unknown /api routes before the SPA HTML fallback.
   app.all('/api/*', (_req: Request, res: Response) => {
     res.status(404).json({ error: 'API route not found' });
   });
 
-  // Serve built SPA static assets when staticDir exists
+  // Serve built SPA static assets when staticDir exists.
   if (options.staticDir && fs.existsSync(options.staticDir)) {
     const indexHtml = path.join(options.staticDir, 'index.html');
+    const hasIndexHtml = fs.existsSync(indexHtml);
     app.use(express.static(options.staticDir));
-    app.get('*', (req: Request, res: Response, next: NextFunction) => {
-      if (req.path.startsWith('/api')) {
-        next();
-        return;
-      }
-      if (fs.existsSync(indexHtml)) {
+    if (hasIndexHtml) {
+      app.get('*', (_req: Request, res: Response) => {
         res.sendFile(indexHtml);
-      } else {
-        next();
-      }
-    });
+      });
+    }
   }
 
-  // Error handler mapping domain/not-found errors to clean JSON
+  // Global error handler mapping validation, payload, and not-found errors to JSON.
   app.use((err: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (err instanceof DomainValidationError) {
       res.status(400).json({ error: err.message });
@@ -190,6 +148,15 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     }
     if (err instanceof NotFoundError) {
       res.status(404).json({ error: err.message });
+      return;
+    }
+    const bodyErr = err as { type?: string };
+    if (bodyErr?.type === 'entity.parse.failed') {
+      res.status(400).json({ error: 'Invalid JSON request body.' });
+      return;
+    }
+    if (bodyErr?.type === 'entity.too.large') {
+      res.status(413).json({ error: 'Request payload too large.' });
       return;
     }
     console.error('[fse-pass-tracker] Unhandled API error:', err);

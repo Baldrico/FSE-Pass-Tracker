@@ -1,20 +1,22 @@
+/**
+ * Modal dialog for renewing a FixedExpiry compliance timer with a new completion
+ * date and next expiry date.
+ */
 import { useState, type FormEvent } from 'react';
 import { RefreshCw, UserCheck, X } from 'lucide-react';
 import { addDays, todayIso } from '../domain/statusEngine';
-import type { RenewTimerInput, TrackerItemWithStatus, UserProfile } from '../types/tracker';
+import type { RenewTimerInput, TrackerItemWithStatus } from '../types/tracker';
 
 interface RenewModalProps {
   item: TrackerItemWithStatus;
-  activeUser?: UserProfile;
   onClose: () => void;
   onSubmit: (input: RenewTimerInput) => Promise<void>;
 }
 
-export function RenewModal({ item, activeUser, onClose, onSubmit }: RenewModalProps) {
+export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
   const today = todayIso();
   const defaultNewExpiry = addDays(today, item.intervalDays ?? 365);
   const firstName = item.engineerName.split(' ')[0] || item.engineerName;
-  const actingOnBehalf = Boolean(activeUser && activeUser.id !== item.engineerId);
 
   const [completionDate, setCompletionDate] = useState(today);
   const [newExpiryDate, setNewExpiryDate] = useState(defaultNewExpiry);
@@ -66,13 +68,7 @@ export function RenewModal({ item, activeUser, onClose, onSubmit }: RenewModalPr
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          <div
-            className={`rounded-lg border p-3 text-sm ${
-              actingOnBehalf
-                ? 'border-indigo-200 bg-indigo-50'
-                : 'border-emerald-200 bg-emerald-50'
-            }`}
-          >
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
               <UserCheck className="h-3.5 w-3.5 shrink-0" />
               <span>Engineer: {item.engineerName}</span>
@@ -80,9 +76,6 @@ export function RenewModal({ item, activeUser, onClose, onSubmit }: RenewModalPr
             <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
             <p className="mt-0.5 text-xs text-slate-600">
               Current expiry: {item.effectiveExpiryDate}
-              {actingOnBehalf && activeUser
-                ? ` · Logged by ${activeUser.name}`
-                : ''}
             </p>
           </div>
 

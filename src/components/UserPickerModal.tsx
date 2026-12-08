@@ -1,3 +1,6 @@
+/**
+ * Modal prompt shown when navigating to FSE Timers without an active FSE selected.
+ */
 import { Search, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { UserProfile } from '../types/tracker';
@@ -13,15 +16,10 @@ export function UserPickerModal({ users, onSelect, onClose }: UserPickerModalPro
 
   const filteredFseUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users
-      .filter((u) => {
-        if (!q) return true;
-        return (
-          u.name.toLowerCase().includes(q) ||
-          u.region.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!q) return users;
+    return users.filter(
+      (u) => u.name.toLowerCase().includes(q) || u.region.toLowerCase().includes(q)
+    );
   }, [users, search]);
 
   return (

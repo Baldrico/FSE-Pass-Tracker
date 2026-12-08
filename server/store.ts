@@ -1,17 +1,23 @@
+/**
+ * File-backed JSON store with atomic temp-file writes, domain validation,
+ * startup migrations for legacy store files, and audit log tracking.
+ */
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import {
-  addDays,
   applyRenewalToTimer,
   applyVisitToTimer,
   computeTimerStatus,
   DomainValidationError,
-  isValidIsoDate,
+  matchesStatusFilter,
+  resolveTimerSchedule,
   todayIso,
 } from '../src/domain/statusEngine';
 import {
   isAirsideCategory,
+  TIMER_CATEGORIES,
+  TIMER_MODES,
   type ActivityActionType,
   type ActivityLogEntry,
   type ActorContext,
@@ -36,17 +42,8 @@ export class NotFoundError extends Error {
   }
 }
 
-const VALID_CATEGORIES = new Set([
-  'Airport Pass',
-  'Airside Driving Permit',
-  'Airside Van Pass',
-  'Security Clearance',
-  'Vehicle',
-  'Training',
-  'Tools & Calibration',
-  'Other',
-]);
-const VALID_MODES = new Set(['Inactivity', 'FixedExpiry']);
+const VALID_CATEGORIES = new Set<string>(TIMER_CATEGORIES);
+const VALID_MODES = new Set<string>(TIMER_MODES);
 
 function assertValidCategory(category: unknown): void {
   if (typeof category !== 'string' || !VALID_CATEGORIES.has(category)) {
@@ -102,6 +99,8 @@ export class JsonStore {
     if (fs.existsSync(this.filePath)) {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw) as StoreData;
+
+      // Migration 1: Strip deprecated `role` and drop removed RRC users from pre-FSE-only store files.
       const legacyUsers = parsed.users as Array<UserProfile & { role?: string }>;
       parsed.users = legacyUsers
         .filter((u) => u.role !== 'RRC')
@@ -111,6 +110,8 @@ export class JsonStore {
           region: u.region ?? '',
           email: u.email,
         }));
+
+      // Migration 2: Backfill any newly added default templates by ID without overwriting live data.
       const existingTemplateIds = new Set(parsed.templates.map((t) => t.id));
       for (const tpl of buildDefaultTemplates()) {
         if (!existingTemplateIds.has(tpl.id)) {
@@ -127,10 +128,24 @@ export class JsonStore {
   private persist(data: StoreData): void {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmpPath = `${this.filePath}.tmp.${process.pid}.${++this.writeSeq}`;
-    fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
-    fs.renameSync(tmpPath, this.filePath);
+    try {
+      fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+      fs.renameSync(tmpPath, this.filePath);
+    } catch (err) {
+      try {
+        if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+      } catch {
+        // Ignore cleanup failure; rethrow the original write/rename error.
+      }
+      throw err;
+    }
   }
 
+  /**
+   * Uniqueness is scoped to (engineerId, category, airportCode) for airside categories only,
+   * allowing an FSE to hold an Airport Pass, ADP, and Van Pass at the same airport simultaneously,
+   * while permitting multiple non-airside compliance timers per engineer.
+   */
   private assertNoDuplicateAirportPass(
     engineerId: string,
     category: TrackerItem['category'],
@@ -234,7 +249,7 @@ export class JsonStore {
     const removed = this.data.users[idx];
     this.data.users.splice(idx, 1);
 
-    const nowIso = this.clock().toISOString();
+    const nowIso = this.nowIso();
     const today = this.today();
     let archivedTimers = 0;
 
@@ -280,16 +295,7 @@ export class JsonStore {
         filters.category && filters.category !== 'All' ? item.category === filters.category : true
       )
       .map((item) => computeTimerStatus(item, today))
-      .filter((item) => {
-        if (!filters.status || filters.status === 'All') return true;
-        if (filters.status === 'Live') {
-          return item.status === 'Active' || item.status === 'Expiring Soon';
-        }
-        if (filters.status === 'Overdue') {
-          return item.status === 'Parked' || item.status === 'Expired';
-        }
-        return item.status === filters.status;
-      })
+      .filter((item) => (filters.status ? matchesStatusFilter(item, filters.status) : true))
       .filter((item) => {
         if (!search) return true;
         return (
@@ -331,28 +337,13 @@ export class JsonStore {
       throw new DomainValidationError('warningDays must be a non-negative integer.');
     }
 
-    let lastActivityDate: string | null = input.lastActivityDate ?? null;
-    let expiryDate: string;
     const intervalDays = input.intervalDays ?? null;
-
-    if (input.mode === 'Inactivity') {
-      if (!intervalDays || !Number.isInteger(intervalDays) || intervalDays <= 0) {
-        throw new DomainValidationError('Inactivity timers require a positive integer intervalDays.');
-      }
-      lastActivityDate = lastActivityDate ?? today;
-      if (!isValidIsoDate(lastActivityDate)) {
-        throw new DomainValidationError('lastActivityDate must be a valid YYYY-MM-DD date.');
-      }
-      expiryDate = addDays(lastActivityDate, intervalDays);
-    } else {
-      if (!input.expiryDate || !isValidIsoDate(input.expiryDate)) {
-        throw new DomainValidationError('FixedExpiry timers require a valid YYYY-MM-DD expiryDate.');
-      }
-      if (lastActivityDate && !isValidIsoDate(lastActivityDate)) {
-        throw new DomainValidationError('lastActivityDate must be a valid YYYY-MM-DD date.');
-      }
-      expiryDate = input.expiryDate;
-    }
+    const { lastActivityDate, expiryDate } = resolveTimerSchedule({
+      mode: input.mode,
+      intervalDays,
+      lastActivityDate: input.lastActivityDate ?? (input.mode === 'Inactivity' ? today : null),
+      expiryDate: input.expiryDate,
+    });
 
     const item: TrackerItem = {
       id: `item-${crypto.randomUUID()}`,
@@ -428,26 +419,14 @@ export class JsonStore {
       throw new DomainValidationError('warningDays must be a non-negative integer.');
     }
 
-    const nextLastActivityDate =
-      input.lastActivityDate !== undefined ? input.lastActivityDate : item.lastActivityDate;
-    let nextExpiryDate = input.expiryDate ?? item.expiryDate;
-
-    if (nextMode === 'Inactivity') {
-      if (!nextIntervalDays || !Number.isInteger(nextIntervalDays) || nextIntervalDays <= 0) {
-        throw new DomainValidationError('Inactivity timers require a positive integer intervalDays.');
-      }
-      if (!nextLastActivityDate || !isValidIsoDate(nextLastActivityDate)) {
-        throw new DomainValidationError('Inactivity timers require a valid YYYY-MM-DD lastActivityDate.');
-      }
-      nextExpiryDate = addDays(nextLastActivityDate, nextIntervalDays);
-    } else {
-      if (!isValidIsoDate(nextExpiryDate)) {
-        throw new DomainValidationError('FixedExpiry timers require a valid YYYY-MM-DD expiryDate.');
-      }
-      if (nextLastActivityDate && !isValidIsoDate(nextLastActivityDate)) {
-        throw new DomainValidationError('lastActivityDate must be a valid YYYY-MM-DD date.');
-      }
-    }
+    const { lastActivityDate: nextLastActivityDate, expiryDate: nextExpiryDate } =
+      resolveTimerSchedule({
+        mode: nextMode,
+        intervalDays: nextIntervalDays,
+        lastActivityDate:
+          input.lastActivityDate !== undefined ? input.lastActivityDate : item.lastActivityDate,
+        expiryDate: input.expiryDate ?? item.expiryDate,
+      });
 
     const nextTitle = input.title !== undefined ? input.title.trim() : item.title;
     if (!nextTitle) {
@@ -590,8 +569,9 @@ export class JsonStore {
   }
 
   resetToSeed(): { ok: boolean; count: number } {
-    this.data = buildSeedStore(this.today());
-    this.persist(this.data);
+    const seeded = buildSeedStore(this.today());
+    this.persist(seeded);
+    this.data = seeded;
     return { ok: true, count: this.data.items.length };
   }
 }

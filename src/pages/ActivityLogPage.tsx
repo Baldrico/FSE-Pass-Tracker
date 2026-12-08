@@ -1,3 +1,7 @@
+/**
+ * Immutable audit log view: filters and groups every visit, unpark, renewal,
+ * create, update, and archive event by UTC day, highlighting backdated entries.
+ */
 import { Fragment, useMemo, useState } from 'react';
 import { History, Search } from 'lucide-react';
 import type { ActivityActionType, ActivityLogEntry, UserProfile } from '../types/tracker';
@@ -16,6 +20,9 @@ const ACTION_BADGE: Record<ActivityActionType, string> = {
   Archived: 'tier-red',
 };
 
+const CONTROL_CLASS =
+  'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink';
+
 function formatDayHeading(isoDate: string): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return isoDate;
@@ -33,26 +40,20 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
   const [actionFilter, setActionFilter] = useState<ActivityActionType | 'All'>('All');
   const [search, setSearch] = useState('');
 
-  const fseUsers = useMemo(
-    () => [...users].sort((a, b) => a.name.localeCompare(b.name)),
-    [users]
-  );
-
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return entries
-      .filter((e) => (engineerFilter ? e.engineerId === engineerFilter : true))
-      .filter((e) => (actionFilter === 'All' ? true : e.actionType === actionFilter))
-      .filter((e) => {
-        if (!q) return true;
-        return (
-          e.itemTitle.toLowerCase().includes(q) ||
-          e.engineerName.toLowerCase().includes(q) ||
-          e.loggedByName.toLowerCase().includes(q) ||
-          (e.airportCode?.toLowerCase().includes(q) ?? false) ||
-          e.notes.toLowerCase().includes(q)
-        );
-      });
+    return entries.filter((e) => {
+      if (engineerFilter && e.engineerId !== engineerFilter) return false;
+      if (actionFilter !== 'All' && e.actionType !== actionFilter) return false;
+      if (!q) return true;
+      return (
+        e.itemTitle.toLowerCase().includes(q) ||
+        e.engineerName.toLowerCase().includes(q) ||
+        e.loggedByName.toLowerCase().includes(q) ||
+        (e.airportCode?.toLowerCase().includes(q) ?? false) ||
+        e.notes.toLowerCase().includes(q)
+      );
+    });
   }, [entries, engineerFilter, actionFilter, search]);
 
   const groups = useMemo(() => {
@@ -65,8 +66,6 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
     }
     return Array.from(map.entries());
   }, [filtered]);
-
-  const control = 'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink';
 
   return (
     <section className="space-y-6">
@@ -93,7 +92,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search airport, engineer or notes"
-            className={`${control} w-full pl-9`}
+            className={`${CONTROL_CLASS} w-full pl-9`}
           />
         </div>
 
@@ -101,10 +100,10 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
           aria-label="Filter by Engineer"
           value={engineerFilter}
           onChange={(e) => setEngineerFilter(e.target.value)}
-          className={control}
+          className={CONTROL_CLASS}
         >
           <option value="">All engineers</option>
-          {fseUsers.map((u) => (
+          {users.map((u) => (
             <option key={u.id} value={u.id}>
               {u.name}
             </option>
@@ -115,7 +114,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
           aria-label="Filter by Action Type"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value as ActivityActionType | 'All')}
-          className={control}
+          className={CONTROL_CLASS}
         >
           <option value="All">All actions</option>
           <option value="Visit">Visit</option>

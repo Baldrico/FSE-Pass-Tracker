@@ -1,30 +1,45 @@
-export type TimerCategory =
-  | 'Airport Pass'
-  | 'Airside Driving Permit'
-  | 'Airside Van Pass'
-  | 'Security Clearance'
-  | 'Vehicle'
-  | 'Training'
-  | 'Tools & Calibration'
-  | 'Other';
+/**
+ * Canonical domain types, category/mode constants, and API payload contracts
+ * shared across the React frontend and Express/JSON backend.
+ */
 
-export const AIRSIDE_CATEGORIES: readonly TimerCategory[] = [
+export const TIMER_CATEGORIES = [
   'Airport Pass',
   'Airside Driving Permit',
   'Airside Van Pass',
-];
+  'Security Clearance',
+  'Vehicle',
+  'Training',
+  'Tools & Calibration',
+  'Other',
+] as const;
 
-export function isAirsideCategory(category: TimerCategory): boolean {
-  return (
-    category === 'Airport Pass' ||
-    category === 'Airside Driving Permit' ||
-    category === 'Airside Van Pass'
-  );
+export type TimerCategory = (typeof TIMER_CATEGORIES)[number];
+
+export const AIRSIDE_CATEGORIES = [
+  'Airport Pass',
+  'Airside Driving Permit',
+  'Airside Van Pass',
+] as const;
+
+export type AirsideCategory = (typeof AIRSIDE_CATEGORIES)[number];
+
+export function isAirsideCategory(category: TimerCategory): category is AirsideCategory {
+  return (AIRSIDE_CATEGORIES as readonly TimerCategory[]).includes(category);
 }
 
-export type TimerMode = 'Inactivity' | 'FixedExpiry';
+/** Fixed-expiry airside permits (3-year ADP and 1-year Van Pass) derive expiry from issue date. */
+export function isFixedAirsidePermit(category: TimerCategory): boolean {
+  return category === 'Airside Driving Permit' || category === 'Airside Van Pass';
+}
+
+export const TIMER_MODES = ['Inactivity', 'FixedExpiry'] as const;
+
+export type TimerMode = (typeof TIMER_MODES)[number];
 
 export type TimerStatus = 'Active' | 'Expiring Soon' | 'Parked' | 'Expired';
+
+export type StatusFilterOption = TimerStatus | 'Live' | 'Due Today' | 'Overdue' | 'All';
 
 export type UrgencyTier = 'green' | 'yellow' | 'orange' | 'red' | 'flashing' | 'overdue';
 
@@ -111,7 +126,7 @@ export interface TimerFilter {
   engineerId?: string;
   airportCode?: string;
   category?: TimerCategory | 'All';
-  status?: TimerStatus | 'Live' | 'Overdue' | 'All';
+  status?: StatusFilterOption;
   search?: string;
   includeArchived?: boolean;
 }
@@ -137,23 +152,12 @@ export interface CreateTimerInput {
   notes?: string;
 }
 
-export interface UpdateTimerInput {
-  title?: string;
-  category?: TimerCategory;
-  airportCode?: string | null;
-  airportName?: string | null;
-  engineerId?: string;
-  mode?: TimerMode;
-  intervalDays?: number | null;
-  warningDays?: number;
-  lastActivityDate?: string | null;
-  expiryDate?: string;
-  notes?: string;
-}
+export type UpdateTimerInput = Partial<CreateTimerInput>;
 
 export interface LogVisitInput {
   activityDate: string;
   isUnpark?: boolean;
+  /** Allows logging an audit-only visit on a Parked pass without unparking it. */
   auditOnly?: boolean;
   notes?: string;
 }

@@ -1,3 +1,7 @@
+/**
+ * Frontend API client implementing IDataService over the Express /api endpoints.
+ * Actor attribution is sent via x-actor-id / x-actor-name headers on all mutations.
+ */
 import type {
   ActivityLogEntry,
   ActorContext,
@@ -43,7 +47,6 @@ export interface IDataService {
     actor: ActorContext
   ): Promise<TrackerItemWithStatus>;
   getAuditLog(filters?: AuditFilter): Promise<ActivityLogEntry[]>;
-  resetSeed(): Promise<{ ok: boolean; count: number }>;
 }
 
 function buildQuery(params: Record<string, string | boolean | undefined>): string {
@@ -92,7 +95,7 @@ export class ApiDataService implements IDataService {
         const body = (await res.json()) as { error?: string };
         if (body?.error) message = body.error;
       } catch {
-        // Ignore non-JSON error bodies
+        // Non-JSON error response; fall back to HTTP status message.
       }
       throw new DataServiceError(message, res.status);
     }
@@ -118,10 +121,8 @@ export class ApiDataService implements IDataService {
   deleteUser(id: string, actor: ActorContext): Promise<{ ok: boolean; archivedTimers: number }> {
     return this.request<{ ok: boolean; archivedTimers: number }>(
       `/users/${encodeURIComponent(id)}`,
-      {
-        method: 'DELETE',
-        headers: actorHeaders(actor),
-      }
+      { method: 'DELETE' },
+      actor
     );
   }
 
@@ -144,10 +145,7 @@ export class ApiDataService implements IDataService {
   createTimer(input: CreateTimerInput, actor: ActorContext): Promise<TrackerItemWithStatus> {
     return this.request<TrackerItemWithStatus>(
       '/timers',
-      {
-        method: 'POST',
-        body: JSON.stringify({ ...input, actor }),
-      },
+      { method: 'POST', body: JSON.stringify(input) },
       actor
     );
   }
@@ -159,10 +157,7 @@ export class ApiDataService implements IDataService {
   ): Promise<TrackerItemWithStatus> {
     return this.request<TrackerItemWithStatus>(
       `/timers/${encodeURIComponent(id)}`,
-      {
-        method: 'PATCH',
-        body: JSON.stringify({ ...input, actor }),
-      },
+      { method: 'PATCH', body: JSON.stringify(input) },
       actor
     );
   }
@@ -170,10 +165,7 @@ export class ApiDataService implements IDataService {
   archiveTimer(id: string, actor: ActorContext): Promise<void> {
     return this.request<void>(
       `/timers/${encodeURIComponent(id)}`,
-      {
-        method: 'DELETE',
-        body: JSON.stringify({ actor }),
-      },
+      { method: 'DELETE' },
       actor
     );
   }
@@ -181,10 +173,7 @@ export class ApiDataService implements IDataService {
   logVisit(id: string, input: LogVisitInput, actor: ActorContext): Promise<TrackerItemWithStatus> {
     return this.request<TrackerItemWithStatus>(
       `/timers/${encodeURIComponent(id)}/visit`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ ...input, actor }),
-      },
+      { method: 'POST', body: JSON.stringify(input) },
       actor
     );
   }
@@ -196,10 +185,7 @@ export class ApiDataService implements IDataService {
   ): Promise<TrackerItemWithStatus> {
     return this.request<TrackerItemWithStatus>(
       `/timers/${encodeURIComponent(id)}/renew`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ ...input, actor }),
-      },
+      { method: 'POST', body: JSON.stringify(input) },
       actor
     );
   }
@@ -212,12 +198,6 @@ export class ApiDataService implements IDataService {
       search: filters?.search,
     });
     return this.request<ActivityLogEntry[]>(`/audit${query}`);
-  }
-
-  resetSeed(): Promise<{ ok: boolean; count: number }> {
-    return this.request<{ ok: boolean; count: number }>('/seed/reset', {
-      method: 'POST',
-    });
   }
 }
 

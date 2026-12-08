@@ -1,9 +1,20 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+/**
+ * Modal dialog for creating, editing, reassigning, or archiving a timer.
+ * Supports Quick-Fill from grouped templates, Lucide-icon category picker,
+ * and automatic expiry calculation for Inactivity passes and airside permits.
+ */
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { AlertTriangle, Check, ChevronDown, PlusCircle, Trash2, UserCheck, X } from 'lucide-react';
-import { CATEGORY_OPTIONS, getCategoryIcon } from './CategoryIcon';
-import { addDays, todayIso } from '../domain/statusEngine';
+import {
+  CATEGORY_OPTIONS,
+  getAirportTemplates,
+  getCategoryIcon,
+  groupTemplates,
+} from './CategoryIcon';
+import { addDays, isValidIsoDate, todayIso } from '../domain/statusEngine';
 import {
   isAirsideCategory,
+  isFixedAirsidePermit,
   type CreateTimerInput,
   type TimerCategory,
   type TimerMode,
@@ -19,11 +30,36 @@ interface TimerFormModalProps {
   users: UserProfile[];
   activeUser?: UserProfile;
   defaultEngineerId: string;
-  prefillAirportCode?: string | null;
   onClose: () => void;
   onCreate: (input: CreateTimerInput) => Promise<void>;
   onUpdate?: (id: string, input: UpdateTimerInput) => Promise<void>;
   onArchive?: (id: string) => Promise<void>;
+}
+
+const INPUT_CLASS =
+  'mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+
+function formatTemplateLabel(t: TimerTemplate): string {
+  return t.airportCode
+    ? `${t.airportCode} — ${t.airportName} (${t.defaultIntervalDays}d window)`
+    : `${t.name} (${t.defaultIntervalDays}d / ${t.defaultWarningDays}d warn)`;
+}
+
+function safeAddDays(baseDate: string, days: number): string | null {
+  if (!isValidIsoDate(baseDate) || !Number.isInteger(days) || days <= 0) return null;
+  return addDays(baseDate, days);
+}
+
+function buildDefaultAirsideTitle(cat: TimerCategory, code: string, name: string): string {
+  if (!code) {
+    if (cat === 'Airside Driving Permit') return 'Airside Driving Permit';
+    if (cat === 'Airside Van Pass') return 'Airside Van Pass';
+    return '';
+  }
+  const label = name ? `${name} (${code})` : code;
+  if (cat === 'Airside Driving Permit') return `${label} Airside Driving Permit`;
+  if (cat === 'Airside Van Pass') return `${label} Airside Van Pass`;
+  return `${label} Airside Pass`;
 }
 
 export function TimerFormModal({
@@ -32,7 +68,6 @@ export function TimerFormModal({
   users,
   activeUser,
   defaultEngineerId,
-  prefillAirportCode,
   onClose,
   onCreate,
   onUpdate,
@@ -40,44 +75,27 @@ export function TimerFormModal({
 }: TimerFormModalProps) {
   const today = todayIso();
   const isEdit = Boolean(existingItem);
-  const fseUsers = users;
-  const airportTemplates = templates.filter(
-    (t) => t.category === 'Airport Pass' && Boolean(t.airportCode)
-  );
 
-  const initialTemplate = !isEdit && prefillAirportCode
-    ? templates.find((t) => t.airportCode === prefillAirportCode)
-    : undefined;
+  const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
+  const templateGroups = useMemo(() => groupTemplates(templates), [templates]);
 
-  const [title, setTitle] = useState(existingItem?.title ?? initialTemplate?.name ?? '');
+  const [title, setTitle] = useState(existingItem?.title ?? '');
   const [category, setCategory] = useState<TimerCategory>(
-    existingItem?.category ?? initialTemplate?.category ?? 'Airport Pass'
+    existingItem?.category ?? 'Airport Pass'
   );
-  const [airportCode, setAirportCode] = useState(
-    existingItem?.airportCode ?? initialTemplate?.airportCode ?? ''
-  );
-  const [airportName, setAirportName] = useState(
-    existingItem?.airportName ?? initialTemplate?.airportName ?? ''
-  );
+  const [airportCode, setAirportCode] = useState(existingItem?.airportCode ?? '');
+  const [airportName, setAirportName] = useState(existingItem?.airportName ?? '');
   const [engineerId, setEngineerId] = useState(existingItem?.engineerId ?? defaultEngineerId);
-  const [mode, setMode] = useState<TimerMode>(
-    existingItem?.mode ?? initialTemplate?.mode ?? 'Inactivity'
-  );
-  const [intervalDays, setIntervalDays] = useState<number>(
-    existingItem?.intervalDays ?? initialTemplate?.defaultIntervalDays ?? 60
-  );
-  const [warningDays, setWarningDays] = useState<number>(
-    existingItem?.warningDays ?? initialTemplate?.defaultWarningDays ?? 21
-  );
+  const [mode, setMode] = useState<TimerMode>(existingItem?.mode ?? 'Inactivity');
+  const [intervalDays, setIntervalDays] = useState<number>(existingItem?.intervalDays ?? 60);
+  const [warningDays, setWarningDays] = useState<number>(existingItem?.warningDays ?? 21);
   const [lastActivityDate, setLastActivityDate] = useState(
     existingItem?.lastActivityDate ?? today
   );
-  const [expiryDate, setExpiryDate] = useState(
-    existingItem?.expiryDate ?? addDays(today, initialTemplate?.defaultIntervalDays ?? 365)
-  );
+  const [expiryDate, setExpiryDate] = useState(existingItem?.expiryDate ?? addDays(today, 365));
   const [issueDate, setIssueDate] = useState(today);
   const [notes, setNotes] = useState(existingItem?.notes ?? '');
-  const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplate?.id ?? '');
+  const [selectedTemplateId, setSelectedTemplateId] = useState('');
   const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
   const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
@@ -110,32 +128,19 @@ export function TimerFormModal({
     };
   }, [categoryMenuOpen, templateMenuOpen]);
 
-  const buildDefaultAirsideTitle = (cat: TimerCategory, code: string, name: string): string => {
-    if (!code) {
-      if (cat === 'Airside Driving Permit') return 'Airside Driving Permit';
-      if (cat === 'Airside Van Pass') return 'Airside Van Pass';
-      return '';
-    }
-    const label = name ? `${name} (${code})` : code;
-    if (cat === 'Airside Driving Permit') return `${label} Airside Driving Permit`;
-    if (cat === 'Airside Van Pass') return `${label} Airside Van Pass`;
-    return `${label} Airside Pass`;
-  };
-
   const handleCategoryChange = (nextCategory: TimerCategory) => {
     setCategory(nextCategory);
     if (isEdit) return;
-    if (nextCategory === 'Airside Driving Permit') {
+    if (isFixedAirsidePermit(nextCategory)) {
+      const tpl = templates.find((t) => t.category === nextCategory);
+      const fallbackInterval = nextCategory === 'Airside Driving Permit' ? 1095 : 365;
+      const fallbackWarning = nextCategory === 'Airside Driving Permit' ? 60 : 30;
+      const nextInterval = tpl?.defaultIntervalDays ?? fallbackInterval;
       setMode('FixedExpiry');
-      setIntervalDays(1095);
-      setWarningDays(60);
-      setExpiryDate(addDays(issueDate || today, 1095));
-      setTitle(buildDefaultAirsideTitle(nextCategory, airportCode, airportName));
-    } else if (nextCategory === 'Airside Van Pass') {
-      setMode('FixedExpiry');
-      setIntervalDays(365);
-      setWarningDays(30);
-      setExpiryDate(addDays(issueDate || today, 365));
+      setIntervalDays(nextInterval);
+      setWarningDays(tpl?.defaultWarningDays ?? fallbackWarning);
+      const computedExpiry = safeAddDays(issueDate || today, nextInterval);
+      if (computedExpiry) setExpiryDate(computedExpiry);
       setTitle(buildDefaultAirsideTitle(nextCategory, airportCode, airportName));
     } else if (nextCategory === 'Airport Pass') {
       const tpl = airportTemplates.find((t) => t.airportCode === airportCode);
@@ -163,8 +168,9 @@ export function TimerFormModal({
 
   const handleIssueDateChange = (nextIssue: string) => {
     setIssueDate(nextIssue);
-    if (nextIssue && intervalDays > 0) {
-      setExpiryDate(addDays(nextIssue, intervalDays));
+    const computedExpiry = safeAddDays(nextIssue, intervalDays);
+    if (computedExpiry) {
+      setExpiryDate(computedExpiry);
     }
   };
 
@@ -188,11 +194,14 @@ export function TimerFormModal({
     setWarningDays(tpl.defaultWarningDays);
     if (tpl.mode === 'FixedExpiry') {
       const baseDate = isAirsideCategory(tpl.category) ? issueDate || today : today;
-      setExpiryDate(addDays(baseDate, tpl.defaultIntervalDays));
+      const computedExpiry = safeAddDays(baseDate, tpl.defaultIntervalDays);
+      if (computedExpiry) setExpiryDate(computedExpiry);
     } else {
       setLastActivityDate(today);
     }
   };
+
+  const showIssueDate = !isEdit && mode === 'FixedExpiry' && isFixedAirsidePermit(category);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -200,7 +209,10 @@ export function TimerFormModal({
     setSubmitting(true);
     try {
       const airside = isAirsideCategory(category);
-      const payload = {
+      // On creation, fixed-expiry airside permits store Pass Issue Date in lastActivityDate
+      // so the audit trail records when the 3-year ADP / 1-year Van Pass was issued.
+      const resolvedLastActivity = (showIssueDate ? issueDate : lastActivityDate) || null;
+      const payload: CreateTimerInput = {
         title: title.trim(),
         category,
         airportCode: airside && airportCode.trim() ? airportCode.trim().toUpperCase() : null,
@@ -209,12 +221,7 @@ export function TimerFormModal({
         mode,
         intervalDays: intervalDays > 0 ? Number(intervalDays) : null,
         warningDays: Number(warningDays),
-        lastActivityDate:
-          mode === 'Inactivity'
-            ? lastActivityDate || null
-            : !isEdit && (category === 'Airside Driving Permit' || category === 'Airside Van Pass')
-              ? issueDate || null
-              : lastActivityDate || null,
+        lastActivityDate: resolvedLastActivity,
         expiryDate: mode === 'FixedExpiry' ? expiryDate : undefined,
         notes: notes.trim(),
       };
@@ -246,9 +253,17 @@ export function TimerFormModal({
     }
   };
 
-  const selectedEngineer = fseUsers.find((u) => u.id === engineerId);
-  const actingOnBehalf = Boolean(activeUser && selectedEngineer && activeUser.id !== selectedEngineer.id);
+  const selectedEngineer = users.find((u) => u.id === engineerId);
+  const actingOnBehalf = Boolean(
+    activeUser && selectedEngineer && activeUser.id !== selectedEngineer.id
+  );
   const isReassigning = Boolean(isEdit && existingItem && engineerId !== existingItem.engineerId);
+
+  const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
+  const SelectedTplIcon = selectedTemplate ? getCategoryIcon(selectedTemplate.category) : null;
+  const SelectedCategoryIcon = getCategoryIcon(category);
+  const selectedCategoryOption =
+    CATEGORY_OPTIONS.find((opt) => opt.value === category) ?? CATEGORY_OPTIONS[0];
 
   return (
     <div
@@ -299,9 +314,7 @@ export function TimerFormModal({
                 </span>
               </div>
               {actingOnBehalf && activeUser && (
-                <p className="mt-0.5 opacity-85">
-                  Editing as {activeUser.name}
-                </p>
+                <p className="mt-0.5 opacity-85">Editing as {activeUser.name}</p>
               )}
             </div>
           )}
@@ -315,148 +328,94 @@ export function TimerFormModal({
               >
                 Quick-Fill from Template
               </label>
-              {(() => {
-                const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
-                const SelectedTplIcon = selectedTemplate
-                  ? getCategoryIcon(selectedTemplate.category)
-                  : null;
-                const templateGroups: Array<{
-                  label: string;
-                  iconCategory: TimerCategory;
-                  items: TimerTemplate[];
-                }> = [
-                  {
-                    label: 'UK Airports (Inactivity Passes)',
-                    iconCategory: 'Airport Pass',
-                    items: templates.filter((t) => t.category === 'Airport Pass'),
-                  },
-                  {
-                    label: 'Airside Permits & Security Clearance',
-                    iconCategory: 'Security Clearance',
-                    items: templates.filter(
-                      (t) =>
-                        t.category === 'Airside Driving Permit' ||
-                        t.category === 'Airside Van Pass' ||
-                        t.category === 'Security Clearance'
-                    ),
-                  },
-                  {
-                    label: 'Vehicle & Fleet',
-                    iconCategory: 'Vehicle',
-                    items: templates.filter((t) => t.category === 'Vehicle'),
-                  },
-                  {
-                    label: 'Health, Safety & Training',
-                    iconCategory: 'Training',
-                    items: templates.filter((t) => t.category === 'Training'),
-                  },
-                  {
-                    label: 'Tools, Calibration & Van Kit',
-                    iconCategory: 'Tools & Calibration',
-                    items: templates.filter((t) => t.category === 'Tools & Calibration'),
-                  },
-                ];
+              <button
+                id="template-pick"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={templateMenuOpen}
+                aria-labelledby="template-pick-label template-pick"
+                onClick={() => setTemplateMenuOpen((open) => !open)}
+                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  {SelectedTplIcon && (
+                    <SelectedTplIcon
+                      className="h-4 w-4 shrink-0 text-slate-600"
+                      aria-hidden="true"
+                    />
+                  )}
+                  <span className="truncate">
+                    {selectedTemplate
+                      ? formatTemplateLabel(selectedTemplate)
+                      : '-- Choose an Airport or Compliance Template --'}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                    templateMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
 
-                return (
-                  <>
-                    <button
-                      id="template-pick"
-                      type="button"
-                      aria-haspopup="listbox"
-                      aria-expanded={templateMenuOpen}
-                      aria-labelledby="template-pick-label template-pick"
-                      onClick={() => setTemplateMenuOpen((open) => !open)}
-                      className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                    >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {SelectedTplIcon && (
-                          <SelectedTplIcon
-                            className="h-4 w-4 shrink-0 text-slate-600"
-                            aria-hidden="true"
-                          />
-                        )}
-                        <span className="truncate">
-                          {selectedTemplate
-                            ? selectedTemplate.airportCode
-                              ? `${selectedTemplate.airportCode} — ${selectedTemplate.airportName} (${selectedTemplate.defaultIntervalDays}d window)`
-                              : `${selectedTemplate.name} (${selectedTemplate.defaultIntervalDays}d / ${selectedTemplate.defaultWarningDays}d warn)`
-                            : '-- Choose an Airport or Compliance Template --'}
-                        </span>
-                      </span>
-                      <ChevronDown
-                        className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-                          templateMenuOpen ? 'rotate-180' : ''
-                        }`}
-                        aria-hidden="true"
-                      />
-                    </button>
-
-                    {templateMenuOpen && (
-                      <div
-                        role="listbox"
-                        aria-labelledby="template-pick-label"
-                        className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
-                      >
-                        {templateGroups
-                          .filter((g) => g.items.length > 0)
-                          .map((group) => {
-                            const GroupIcon = getCategoryIcon(group.iconCategory);
+              {templateMenuOpen && (
+                <div
+                  role="listbox"
+                  aria-labelledby="template-pick-label"
+                  className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                >
+                  {templateGroups.map((group) => {
+                    const GroupIcon = getCategoryIcon(group.iconCategory);
+                    return (
+                      <div key={group.label} className="py-1 first:pt-0">
+                        <div className="sticky top-0 flex items-center gap-1.5 border-y border-slate-200/80 bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                          <GroupIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          <span>{group.label}</span>
+                        </div>
+                        <ul>
+                          {group.items.map((t) => {
+                            const ItemIcon = getCategoryIcon(t.category);
+                            const isSelected = t.id === selectedTemplateId;
                             return (
-                              <div key={group.label} className="py-1 first:pt-0">
-                                <div className="sticky top-0 flex items-center gap-1.5 border-y border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
-                                  <GroupIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                  <span>{group.label}</span>
-                                </div>
-                                <ul>
-                                  {group.items.map((t) => {
-                                    const ItemIcon = getCategoryIcon(t.category);
-                                    const isSelected = t.id === selectedTemplateId;
-                                    const optionLabel = t.airportCode
-                                      ? `${t.airportCode} — ${t.airportName} (${t.defaultIntervalDays}d window)`
-                                      : `${t.name} (${t.defaultIntervalDays}d / ${t.defaultWarningDays}d warn)`;
-                                    return (
-                                      <li key={t.id} role="option" aria-selected={isSelected}>
-                                        <button
-                                          type="button"
-                                          onClick={() => {
-                                            setSelectedTemplateId(t.id);
-                                            applyTemplate(t.id);
-                                            setTemplateMenuOpen(false);
-                                          }}
-                                          className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
-                                            isSelected
-                                              ? 'bg-emerald-50 font-semibold text-emerald-900'
-                                              : 'text-slate-700 hover:bg-slate-100'
-                                          }`}
-                                        >
-                                          <span className="flex min-w-0 items-center gap-2.5">
-                                            <ItemIcon
-                                              className={`h-4 w-4 shrink-0 ${
-                                                isSelected ? 'text-emerald-700' : 'text-slate-500'
-                                              }`}
-                                              aria-hidden="true"
-                                            />
-                                            <span className="truncate">{optionLabel}</span>
-                                          </span>
-                                          {isSelected && (
-                                            <Check
-                                              className="h-4 w-4 shrink-0 text-emerald-700"
-                                              aria-hidden="true"
-                                            />
-                                          )}
-                                        </button>
-                                      </li>
-                                    );
-                                  })}
-                                </ul>
-                              </div>
+                              <li key={t.id} role="option" aria-selected={isSelected}>
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setSelectedTemplateId(t.id);
+                                    applyTemplate(t.id);
+                                    setTemplateMenuOpen(false);
+                                  }}
+                                  className={`flex w-full items-center justify-between gap-2 py-2 pr-3 pl-7 text-left text-sm transition ${
+                                    isSelected
+                                      ? 'bg-emerald-50 font-semibold text-emerald-900'
+                                      : 'text-slate-700 hover:bg-slate-100'
+                                  }`}
+                                >
+                                  <span className="flex min-w-0 items-center gap-2.5">
+                                    <ItemIcon
+                                      className={`h-4 w-4 shrink-0 ${
+                                        isSelected ? 'text-emerald-700' : 'text-slate-500'
+                                      }`}
+                                      aria-hidden="true"
+                                    />
+                                    <span className="truncate">{formatTemplateLabel(t)}</span>
+                                  </span>
+                                  {isSelected && (
+                                    <Check
+                                      className="h-4 w-4 shrink-0 text-emerald-700"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                </button>
+                              </li>
                             );
                           })}
+                        </ul>
                       </div>
-                    )}
-                  </>
-                );
-              })()}
+                    );
+                  })}
+                </div>
+              )}
             </div>
           )}
 
@@ -472,7 +431,7 @@ export function TimerFormModal({
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g. London Gatwick (LGW) Airside Pass"
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -484,9 +443,9 @@ export function TimerFormModal({
                 id="timer-engineer"
                 value={engineerId}
                 onChange={(e) => setEngineerId(e.target.value)}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
-                {fseUsers.map((u) => (
+                {users.map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.name} ({u.region})
                   </option>
@@ -502,33 +461,29 @@ export function TimerFormModal({
               >
                 Category
               </label>
-              {(() => {
-                const SelectedIcon = getCategoryIcon(category);
-                const selectedOption =
-                  CATEGORY_OPTIONS.find((opt) => opt.value === category) ?? CATEGORY_OPTIONS[0];
-                return (
-                  <button
-                    id="timer-category"
-                    type="button"
-                    aria-haspopup="listbox"
-                    aria-expanded={categoryMenuOpen}
-                    aria-labelledby="timer-category-label timer-category"
-                    onClick={() => setCategoryMenuOpen((open) => !open)}
-                    className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  >
-                    <span className="flex min-w-0 items-center gap-2">
-                      <SelectedIcon className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
-                      <span className="truncate">{selectedOption.label}</span>
-                    </span>
-                    <ChevronDown
-                      className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
-                        categoryMenuOpen ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden="true"
-                    />
-                  </button>
-                );
-              })()}
+              <button
+                id="timer-category"
+                type="button"
+                aria-haspopup="listbox"
+                aria-expanded={categoryMenuOpen}
+                aria-labelledby="timer-category-label timer-category"
+                onClick={() => setCategoryMenuOpen((open) => !open)}
+                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              >
+                <span className="flex min-w-0 items-center gap-2">
+                  <SelectedCategoryIcon
+                    className="h-4 w-4 shrink-0 text-slate-600"
+                    aria-hidden="true"
+                  />
+                  <span className="truncate">{selectedCategoryOption.label}</span>
+                </span>
+                <ChevronDown
+                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                    categoryMenuOpen ? 'rotate-180' : ''
+                  }`}
+                  aria-hidden="true"
+                />
+              </button>
               {categoryMenuOpen && (
                 <ul
                   role="listbox"
@@ -584,7 +539,7 @@ export function TimerFormModal({
                     onChange={(e) => {
                       if (e.target.value) handleAirportPick(e.target.value);
                     }}
-                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className={INPUT_CLASS}
                   >
                     <option value="">-- Select airport or enter code below --</option>
                     {airportTemplates.map((t) => (
@@ -602,11 +557,11 @@ export function TimerFormModal({
                     id="timer-airport-code"
                     type="text"
                     maxLength={4}
-                    required={category !== 'Airport Pass'}
+                    required={isFixedAirsidePermit(category)}
                     value={airportCode}
                     onChange={(e) => setAirportCode(e.target.value.toUpperCase())}
                     placeholder="LHR"
-                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm uppercase focus:border-emerald-500 focus:outline-none"
+                    className={`${INPUT_CLASS} uppercase`}
                   />
                 </div>
                 <div>
@@ -619,7 +574,7 @@ export function TimerFormModal({
                     value={airportName}
                     onChange={(e) => setAirportName(e.target.value)}
                     placeholder="Heathrow"
-                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </>
@@ -633,7 +588,7 @@ export function TimerFormModal({
                 id="timer-mode"
                 value={mode}
                 onChange={(e) => setMode(e.target.value as TimerMode)}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={INPUT_CLASS}
               >
                 <option value="Inactivity">Inactivity (Airside Swipe)</option>
                 <option value="FixedExpiry">Fixed Expiry (Renewal Date)</option>
@@ -651,7 +606,7 @@ export function TimerFormModal({
                 required={mode === 'Inactivity'}
                 value={intervalDays}
                 onChange={(e) => setIntervalDays(Number(e.target.value))}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -666,7 +621,7 @@ export function TimerFormModal({
                 required
                 value={warningDays}
                 onChange={(e) => setWarningDays(Number(e.target.value))}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className={INPUT_CLASS}
               />
             </div>
 
@@ -681,26 +636,25 @@ export function TimerFormModal({
                   required
                   value={lastActivityDate}
                   onChange={(e) => setLastActivityDate(e.target.value)}
-                  className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                  className={INPUT_CLASS}
                 />
               </div>
             ) : (
               <>
-                {!isEdit &&
-                  (category === 'Airside Driving Permit' || category === 'Airside Van Pass') && (
-                    <div>
-                      <label htmlFor="timer-issue-date" className="block text-sm font-medium text-slate-700">
-                        Pass Issue Date
-                      </label>
-                      <input
-                        id="timer-issue-date"
-                        type="date"
-                        value={issueDate}
-                        onChange={(e) => handleIssueDateChange(e.target.value)}
-                        className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-                      />
-                    </div>
-                  )}
+                {showIssueDate && (
+                  <div>
+                    <label htmlFor="timer-issue-date" className="block text-sm font-medium text-slate-700">
+                      Pass Issue Date
+                    </label>
+                    <input
+                      id="timer-issue-date"
+                      type="date"
+                      value={issueDate}
+                      onChange={(e) => handleIssueDateChange(e.target.value)}
+                      className={INPUT_CLASS}
+                    />
+                  </div>
+                )}
                 <div>
                   <label htmlFor="timer-expiry" className="block text-sm font-medium text-slate-700">
                     Expiry Date
@@ -711,7 +665,7 @@ export function TimerFormModal({
                     required
                     value={expiryDate}
                     onChange={(e) => setExpiryDate(e.target.value)}
-                    className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                    className={INPUT_CLASS}
                   />
                 </div>
               </>

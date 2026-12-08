@@ -1,3 +1,7 @@
+/**
+ * Modal dialog for adding new FSE profiles and deleting existing ones
+ * (with inline confirmation showing how many active timers will be archived).
+ */
 import { Search, Trash2, UserPlus, Users, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type {
@@ -49,16 +53,13 @@ export function ManageUsersModal({
 
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return users
-      .filter((u) => {
-        if (!q) return true;
-        return (
-          u.name.toLowerCase().includes(q) ||
-          u.region.toLowerCase().includes(q) ||
-          u.email.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
+    if (!q) return users;
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.region.toLowerCase().includes(q) ||
+        u.email.toLowerCase().includes(q)
+    );
   }, [users, search]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {

@@ -1,20 +1,22 @@
+/**
+ * Modal dialog for logging an airside swipe (including backdating) or confirming
+ * an airport Pass Department unpark on a Parked inactivity timer.
+ */
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CalendarCheck, UserCheck, X } from 'lucide-react';
 import { todayIso } from '../domain/statusEngine';
-import type { LogVisitInput, TrackerItemWithStatus, UserProfile } from '../types/tracker';
+import type { LogVisitInput, TrackerItemWithStatus } from '../types/tracker';
 
 interface VisitModalProps {
   item: TrackerItemWithStatus;
-  activeUser?: UserProfile;
   onClose: () => void;
   onSubmit: (input: LogVisitInput) => Promise<void>;
 }
 
-export function VisitModal({ item, activeUser, onClose, onSubmit }: VisitModalProps) {
+export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
   const isParked = item.status === 'Parked';
   const today = todayIso();
   const firstName = item.engineerName.split(' ')[0] || item.engineerName;
-  const actingOnBehalf = Boolean(activeUser && activeUser.id !== item.engineerId);
 
   const [activityDate, setActivityDate] = useState(today);
   const [notes, setNotes] = useState('');
@@ -70,24 +72,13 @@ export function VisitModal({ item, activeUser, onClose, onSubmit }: VisitModalPr
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
-          <div
-            className={`rounded-lg border p-3 text-sm ${
-              actingOnBehalf
-                ? 'border-indigo-200 bg-indigo-50'
-                : 'border-emerald-200 bg-emerald-50'
-            }`}
-          >
+          <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
             <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
               <UserCheck className="h-3.5 w-3.5 shrink-0" />
               <span>Engineer: {item.engineerName}</span>
             </div>
             <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
-            <p className="mt-0.5 text-xs text-slate-600">
-              Window: {item.intervalDays}d
-              {actingOnBehalf && activeUser
-                ? ` · Logged by ${activeUser.name}`
-                : ''}
-            </p>
+            <p className="mt-0.5 text-xs text-slate-600">Window: {item.intervalDays}d</p>
           </div>
 
           {isParked && (

@@ -1,7 +1,11 @@
+/**
+ * Urgency status pill and progress-bar color mapping for all 6 countdown tiers
+ * (green, yellow, orange, red, flashing 0d, and overdue).
+ */
 import type { TrackerItemWithStatus, UrgencyTier } from '../types/tracker';
 
 interface StatusBadgeProps {
-  item: Pick<TrackerItemWithStatus, 'mode' | 'daysRemaining' | 'status' | 'urgencyTier'>;
+  item: Pick<TrackerItemWithStatus, 'mode' | 'daysRemaining' | 'urgencyTier'>;
   compact?: boolean;
 }
 
@@ -24,7 +28,7 @@ export const TIER_BAR_CLASSES: Record<UrgencyTier, string> = {
   overdue: 'bar-red',
 };
 
-export function formatCountdownLabel(
+function formatCountdownLabel(
   item: Pick<TrackerItemWithStatus, 'mode' | 'daysRemaining' | 'urgencyTier'>,
   compact = false
 ): string {

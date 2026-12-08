@@ -1,4 +1,8 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+/**
+ * Root application shell: manages initial data loading, active FSE session persistence,
+ * top-level navigation between FSE Timers / RRC Matrix / Activity Log, and modal orchestration.
+ */
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
@@ -30,10 +34,13 @@ interface AppProps {
 interface FormModalState {
   existingItem: TrackerItemWithStatus | null;
   defaultEngineerId: string;
-  prefillAirportCode?: string | null;
 }
 
 const ACTIVE_USER_STORAGE_KEY = 'fse-active-user';
+
+function sortUsersByName(list: UserProfile[]): UserProfile[] {
+  return [...list].sort((a, b) => a.name.localeCompare(b.name));
+}
 
 function readSavedUserId(): string | null {
   try {
@@ -47,7 +54,7 @@ function saveActiveUserId(id: string): void {
   try {
     localStorage.setItem(ACTIVE_USER_STORAGE_KEY, id);
   } catch {
-    // ignore storage errors
+    // Ignore storage errors (e.g. private browsing restrictions).
   }
 }
 
@@ -55,7 +62,7 @@ function clearSavedUserId(): void {
   try {
     localStorage.removeItem(ACTIVE_USER_STORAGE_KEY);
   } catch {
-    // ignore storage errors
+    // Ignore storage errors.
   }
 }
 
@@ -74,6 +81,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
 
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
@@ -85,6 +93,27 @@ export function App({ dataService = apiDataService }: AppProps) {
     setActiveTab('rrc-matrix');
     setMatrixQuickFilter((prev) => ({ status, token: (prev?.token ?? 0) + 1 }));
   }, []);
+
+  const clearToast = useCallback(() => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+      toastTimerRef.current = null;
+    }
+    setToast(null);
+  }, []);
+
+  const showToast = useCallback((message: string) => {
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    setToast(message);
+    toastTimerRef.current = window.setTimeout(() => {
+      toastTimerRef.current = null;
+      setToast(null);
+    }, 4000);
+  }, []);
+
+  useEffect(() => clearToast, [clearToast]);
 
   const handleResetSession = useCallback(() => {
     clearSavedUserId();
@@ -98,15 +127,8 @@ export function App({ dataService = apiDataService }: AppProps) {
     setFormModal(null);
     setAddUserModalOpen(false);
     setActionError(null);
-    setToast(null);
-  }, []);
-
-  const showToast = useCallback((message: string) => {
-    setToast(message);
-    window.setTimeout(() => {
-      setToast((current) => (current === message ? null : current));
-    }, 4000);
-  }, []);
+    clearToast();
+  }, [clearToast]);
 
   const refreshData = useCallback(async () => {
     const [u, tpl, t, log] = await Promise.all([
@@ -115,11 +137,19 @@ export function App({ dataService = apiDataService }: AppProps) {
       dataService.getTimers(),
       dataService.getAuditLog(),
     ]);
-    setUsers(u);
+    const sorted = sortUsersByName(u);
+    setUsers(sorted);
     setTemplates(tpl);
     setTimers(t);
     setAuditLog(log);
-    return u;
+    return sorted;
+  }, [dataService]);
+
+  /** Refreshes only timers and audit log after timer mutations (users & templates are unchanged). */
+  const refreshTimersAndAudit = useCallback(async () => {
+    const [t, log] = await Promise.all([dataService.getTimers(), dataService.getAuditLog()]);
+    setTimers(t);
+    setAuditLog(log);
   }, [dataService]);
 
   useEffect(() => {
@@ -209,7 +239,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         { activityDate: todayIso(), notes: 'One-tap visit logged today' },
         actor
       );
-      await refreshData();
+      await refreshTimersAndAudit();
       showToast(`Logged today's visit for ${item.title} (${item.engineerName})`);
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to log visit.');
@@ -219,7 +249,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const handleSubmitVisitModal = async (input: LogVisitInput) => {
     if (!visitModalItem || !actor) return;
     await dataService.logVisit(visitModalItem.id, input, actor);
-    await refreshData();
+    await refreshTimersAndAudit();
     showToast(
       input.isUnpark
         ? `Unparked ${visitModalItem.title}`
@@ -230,35 +260,35 @@ export function App({ dataService = apiDataService }: AppProps) {
   const handleSubmitRenewModal = async (input: RenewTimerInput) => {
     if (!renewModalItem || !actor) return;
     await dataService.renewTimer(renewModalItem.id, input, actor);
-    await refreshData();
+    await refreshTimersAndAudit();
     showToast(`Renewed ${renewModalItem.title} until ${input.newExpiryDate}`);
   };
 
   const handleCreateTimer = async (input: CreateTimerInput) => {
     if (!actor) return;
     await dataService.createTimer(input, actor);
-    await refreshData();
+    await refreshTimersAndAudit();
     showToast(`Added ${input.title}`);
   };
 
   const handleUpdateTimer = async (id: string, input: UpdateTimerInput) => {
     if (!actor) return;
     await dataService.updateTimer(id, input, actor);
-    await refreshData();
+    await refreshTimersAndAudit();
     showToast('Timer updated');
   };
 
   const handleArchiveTimer = async (id: string) => {
     if (!actor) return;
     await dataService.archiveTimer(id, actor);
-    await refreshData();
+    await refreshTimersAndAudit();
     showToast('Timer archived');
   };
 
   const handleCreateUser = async (input: CreateUserInput) => {
     const created = await dataService.createUser(input);
     const updatedUsers = await dataService.getUsers();
-    setUsers(updatedUsers);
+    setUsers(sortUsersByName(updatedUsers));
     handleSelectActiveUser(created.id);
     showToast(`Added ${created.name}`);
   };
@@ -266,12 +296,8 @@ export function App({ dataService = apiDataService }: AppProps) {
   const handleDeleteUser = async (target: UserProfile) => {
     const deleteActor: ActorContext = actor ?? { id: 'system', name: 'System' };
     const res = await dataService.deleteUser(target.id, deleteActor);
-    const updatedUsers = await dataService.getUsers();
-    setUsers(updatedUsers);
     if (activeUserId === target.id) {
-      clearSavedUserId();
-      setActiveUserId('');
-      setActiveTab((current) => (current === 'my-timers' ? 'rrc-matrix' : current));
+      handleSelectActiveUser('');
     }
     await refreshData();
     const archivedNote =
@@ -379,7 +405,6 @@ export function App({ dataService = apiDataService }: AppProps) {
       {visitModalItem && activeUser && (
         <VisitModal
           item={visitModalItem}
-          activeUser={activeUser}
           onClose={() => setVisitModalItem(null)}
           onSubmit={handleSubmitVisitModal}
         />
@@ -388,7 +413,6 @@ export function App({ dataService = apiDataService }: AppProps) {
       {renewModalItem && activeUser && (
         <RenewModal
           item={renewModalItem}
-          activeUser={activeUser}
           onClose={() => setRenewModalItem(null)}
           onSubmit={handleSubmitRenewModal}
         />
@@ -401,7 +425,6 @@ export function App({ dataService = apiDataService }: AppProps) {
           users={users}
           activeUser={activeUser}
           defaultEngineerId={formModal.defaultEngineerId}
-          prefillAirportCode={formModal.prefillAirportCode}
           onClose={() => setFormModal(null)}
           onCreate={handleCreateTimer}
           onUpdate={handleUpdateTimer}
@@ -430,5 +453,3 @@ export function App({ dataService = apiDataService }: AppProps) {
     </div>
   );
 }
-
-export default App;

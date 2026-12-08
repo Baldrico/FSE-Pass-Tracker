@@ -1,6 +1,12 @@
+/**
+ * Pure domain logic for UTC calendar date math, timer urgency/status evaluation,
+ * visit/renewal state transitions, and shared filter/schedule helpers.
+ */
 import type {
   LogVisitInput,
   RenewTimerInput,
+  StatusFilterOption,
+  TimerMode,
   TimerStatus,
   TrackerItem,
   TrackerItemWithStatus,
@@ -9,6 +15,15 @@ import type {
 
 const MS_PER_DAY = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+export const URGENCY_ORDER: Record<UrgencyTier, number> = {
+  overdue: 0,
+  flashing: 1,
+  red: 2,
+  orange: 3,
+  yellow: 4,
+  green: 5,
+};
 
 export class DomainValidationError extends Error {
   constructor(message: string) {
@@ -64,6 +79,7 @@ export function diffDays(targetIsoDate: string, baseIsoDate: string): number {
 export function computeUrgencyTier(daysRemaining: number, warningDays: number): UrgencyTier {
   if (daysRemaining < 0) return 'overdue';
   if (daysRemaining === 0) return 'flashing';
+  // warningDays gates when any pre-expiry warning starts; 5d/12d are fixed sub-bands within it.
   if (daysRemaining > warningDays) return 'green';
   if (daysRemaining <= 5) return 'red';
   if (daysRemaining <= 12) return 'orange';
@@ -74,6 +90,7 @@ export function computeTimerStatus(
   item: TrackerItem,
   today: string = todayIso()
 ): TrackerItemWithStatus {
+  // Recompute inactivity expiry from lastActivityDate + intervalDays so stored expiryDate cannot drift.
   const effectiveExpiryDate =
     item.mode === 'Inactivity' && item.lastActivityDate && item.intervalDays != null
       ? addDays(item.lastActivityDate, item.intervalDays)
@@ -97,6 +114,85 @@ export function computeTimerStatus(
     daysRemaining,
     status,
     urgencyTier,
+  };
+}
+
+/**
+ * Evaluates a timer against UI/API status filter buckets.
+ * Note: "Expiring Soon" excludes 0d "Due Today" (flashing) so the TopBar pills
+ * and RRC Matrix filters partition timers into mutually exclusive buckets.
+ */
+export function matchesStatusFilter(
+  item: Pick<TrackerItemWithStatus, 'status' | 'urgencyTier'>,
+  statusFilter: StatusFilterOption
+): boolean {
+  if (statusFilter === 'All') return true;
+  if (statusFilter === 'Live') {
+    return item.status !== 'Parked' && item.status !== 'Expired';
+  }
+  if (statusFilter === 'Due Today') {
+    return item.urgencyTier === 'flashing';
+  }
+  if (statusFilter === 'Expiring Soon') {
+    return item.status === 'Expiring Soon' && item.urgencyTier !== 'flashing';
+  }
+  if (statusFilter === 'Overdue') {
+    return item.status === 'Parked' || item.status === 'Expired';
+  }
+  return item.status === statusFilter;
+}
+
+/** Single-pass summary counts for the TopBar urgency pills. */
+export function summarizeTimerBuckets(
+  timers: ReadonlyArray<Pick<TrackerItemWithStatus, 'status' | 'urgencyTier'>>
+): { expiringSoon: number; dueToday: number; overdue: number } {
+  let expiringSoon = 0;
+  let dueToday = 0;
+  let overdue = 0;
+  for (const t of timers) {
+    if (t.urgencyTier === 'flashing') {
+      dueToday += 1;
+    } else if (t.status === 'Expiring Soon') {
+      expiringSoon += 1;
+    } else if (t.status === 'Parked' || t.status === 'Expired') {
+      overdue += 1;
+    }
+  }
+  return { expiringSoon, dueToday, overdue };
+}
+
+/**
+ * Validates mode-specific schedule fields (intervalDays, lastActivityDate, expiryDate)
+ * and resolves the stored expiryDate for both create and update operations.
+ */
+export function resolveTimerSchedule(input: {
+  mode: TimerMode;
+  intervalDays: number | null;
+  lastActivityDate: string | null;
+  expiryDate?: string;
+}): { lastActivityDate: string | null; expiryDate: string } {
+  if (input.mode === 'Inactivity') {
+    if (input.intervalDays == null) {
+      throw new DomainValidationError('Inactivity timers require a positive intervalDays.');
+    }
+    if (!input.lastActivityDate || !isValidIsoDate(input.lastActivityDate)) {
+      throw new DomainValidationError('Inactivity timers require a valid lastActivityDate (YYYY-MM-DD).');
+    }
+    return {
+      lastActivityDate: input.lastActivityDate,
+      expiryDate: addDays(input.lastActivityDate, input.intervalDays),
+    };
+  }
+
+  if (!input.expiryDate || !isValidIsoDate(input.expiryDate)) {
+    throw new DomainValidationError('FixedExpiry timers require a valid expiryDate (YYYY-MM-DD).');
+  }
+  if (input.lastActivityDate && !isValidIsoDate(input.lastActivityDate)) {
+    throw new DomainValidationError('lastActivityDate must be a valid YYYY-MM-DD date.');
+  }
+  return {
+    lastActivityDate: input.lastActivityDate ?? null,
+    expiryDate: input.expiryDate,
   };
 }
 
@@ -124,6 +220,7 @@ export function applyVisitToTimer(
   const current = computeTimerStatus(item, today);
 
   if (current.status === 'Parked') {
+    // Audit-only logs record a visit entry without reactivating a parked pass.
     if (input.auditOnly) {
       return {
         updatedFields: {
@@ -156,6 +253,7 @@ export function applyVisitToTimer(
     };
   }
 
+  // Keep max(existing, input) so backdating an older swipe never shortens the active window.
   const effectiveLastActivity =
     item.lastActivityDate && diffDays(item.lastActivityDate, input.activityDate) > 0
       ? item.lastActivityDate

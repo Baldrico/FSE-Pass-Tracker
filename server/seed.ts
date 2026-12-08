@@ -1,3 +1,7 @@
+/**
+ * Default timer templates (UK airports + compliance domains) and deterministic
+ * demo seed data generator. Also runnable as a CLI (`tsx server/seed.ts --reset`).
+ */
 import { addDays, todayIso } from '../src/domain/statusEngine';
 import type {
   ActivityLogEntry,
@@ -18,26 +22,25 @@ const AIRPORTS: Array<{
   name: string;
   intervalDays: number;
   warningDays: number;
-  region: string;
 }> = [
-  { code: 'BFS', name: 'Belfast', intervalDays: 30, warningDays: 21, region: 'Northern Ireland' },
-  { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 21, region: 'Midlands' },
-  { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 21, region: 'South West' },
-  { code: 'CWL', name: 'Cardiff', intervalDays: 60, warningDays: 21, region: 'Wales' },
-  { code: 'DBY', name: 'Derby', intervalDays: 60, warningDays: 21, region: 'Midlands' },
-  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21, region: 'Scotland' },
-  { code: 'LGW', name: 'Gatwick', intervalDays: 60, warningDays: 21, region: 'South East' },
-  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21, region: 'Scotland' },
-  { code: 'LHR', name: 'Heathrow', intervalDays: 60, warningDays: 21, region: 'South East' },
-  { code: 'LBA', name: 'Leeds Bradford', intervalDays: 60, warningDays: 21, region: 'Yorkshire' },
-  { code: 'LPL', name: 'Liverpool', intervalDays: 60, warningDays: 21, region: 'North West' },
-  { code: 'LCY', name: 'London City', intervalDays: 60, warningDays: 21, region: 'South East' },
-  { code: 'LTN', name: 'Luton', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
-  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21, region: 'North West' },
-  { code: 'NWI', name: 'Norwich', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
-  { code: 'PIK', name: 'Prestwick', intervalDays: 60, warningDays: 21, region: 'Scotland' },
-  { code: 'RSY', name: 'Rosyth', intervalDays: 60, warningDays: 21, region: 'Scotland' },
-  { code: 'STN', name: 'Stansted', intervalDays: 60, warningDays: 21, region: 'East Anglia' },
+  { code: 'BFS', name: 'Belfast', intervalDays: 30, warningDays: 21 },
+  { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 21 },
+  { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 21 },
+  { code: 'CWL', name: 'Cardiff', intervalDays: 60, warningDays: 21 },
+  { code: 'DBY', name: 'Derby', intervalDays: 60, warningDays: 21 },
+  { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21 },
+  { code: 'LGW', name: 'Gatwick', intervalDays: 60, warningDays: 21 },
+  { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21 },
+  { code: 'LHR', name: 'Heathrow', intervalDays: 60, warningDays: 21 },
+  { code: 'LBA', name: 'Leeds Bradford', intervalDays: 60, warningDays: 21 },
+  { code: 'LPL', name: 'Liverpool', intervalDays: 60, warningDays: 21 },
+  { code: 'LCY', name: 'London City', intervalDays: 60, warningDays: 21 },
+  { code: 'LTN', name: 'Luton', intervalDays: 60, warningDays: 21 },
+  { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21 },
+  { code: 'NWI', name: 'Norwich', intervalDays: 60, warningDays: 21 },
+  { code: 'PIK', name: 'Prestwick', intervalDays: 60, warningDays: 21 },
+  { code: 'RSY', name: 'Rosyth', intervalDays: 60, warningDays: 21 },
+  { code: 'STN', name: 'Stansted', intervalDays: 60, warningDays: 21 },
 ];
 
 const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string }> = [
@@ -362,6 +365,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   let auditSeq = 1;
 
   const airportByCode = new Map(AIRPORTS.map((a) => [a.code, a]));
+  const templateById = new Map(templates.map((t) => [t.id, t]));
 
   const addAirportPass = (
     fse: { id: string; name: string },
@@ -441,18 +445,21 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     }
   };
 
-  type ComplianceKind =
-    | 'mot'
-    | 'van-service'
-    | 'safety'
-    | 'firstaid'
-    | 'asbestos'
-    | 'working-height'
-    | 'gsat'
-    | 'clearance'
-    | 'calibration'
-    | 'pat'
-    | 'safety-kit';
+  const COMPLIANCE_TEMPLATE_ID = {
+    mot: 'tpl-van-mot',
+    'van-service': 'tpl-van-service',
+    safety: 'tpl-airside-safety',
+    firstaid: 'tpl-first-aid',
+    asbestos: 'tpl-asbestos-awareness',
+    'working-height': 'tpl-working-at-height',
+    gsat: 'tpl-gsat',
+    clearance: 'tpl-security-clearance',
+    calibration: 'tpl-test-equipment-calibration',
+    pat: 'tpl-pat-testing',
+    'safety-kit': 'tpl-van-safety-kit',
+  } as const;
+
+  type ComplianceKind = keyof typeof COMPLIANCE_TEMPLATE_ID;
 
   const addComplianceItem = (
     fse: { id: string; name: string; reg: string },
@@ -462,73 +469,26 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   ) => {
     const id = `item-${String(itemSeq++).padStart(3, '0')}`;
     const expiryDate = addDays(today, daysRemaining);
-    const specMap: Record<
-      ComplianceKind,
-      { title: string; category: TrackerItem['category']; intervalDays: number; warningDays: number }
-    > = {
-      mot: { title: `Van MOT — ${fse.reg}`, category: 'Vehicle', intervalDays: 365, warningDays: 30 },
-      'van-service': {
-        title: `Van Service / Maintenance — ${fse.reg}`,
-        category: 'Vehicle',
-        intervalDays: 365,
-        warningDays: 30,
-      },
-      safety: { title: 'Airside Safety Training', category: 'Training', intervalDays: 730, warningDays: 45 },
-      firstaid: { title: 'First Aid at Work', category: 'Training', intervalDays: 1095, warningDays: 60 },
-      asbestos: { title: 'Asbestos Awareness', category: 'Training', intervalDays: 365, warningDays: 30 },
-      'working-height': {
-        title: 'Working at Height / IPAF / PASMA',
-        category: 'Training',
-        intervalDays: 1825,
-        warningDays: 60,
-      },
-      gsat: {
-        title: 'GSAT (General Security Awareness Training)',
-        category: 'Security Clearance',
-        intervalDays: 1825,
-        warningDays: 60,
-      },
-      clearance: {
-        title: 'Security Clearance / CTC / SC / CRC',
-        category: 'Security Clearance',
-        intervalDays: 1825,
-        warningDays: 90,
-      },
-      calibration: {
-        title: 'Test Equipment Calibration',
-        category: 'Tools & Calibration',
-        intervalDays: 365,
-        warningDays: 30,
-      },
-      pat: {
-        title: 'PAT Testing (Portable Tools & Chargers)',
-        category: 'Tools & Calibration',
-        intervalDays: 365,
-        warningDays: 30,
-      },
-      'safety-kit': {
-        title: 'Van Safety Kit (Extinguisher / First Aid / LOLER)',
-        category: 'Tools & Calibration',
-        intervalDays: 365,
-        warningDays: 30,
-      },
-    };
-    const spec = specMap[kind];
+    const tpl = templateById.get(COMPLIANCE_TEMPLATE_ID[kind])!;
+    const title =
+      kind === 'mot' || kind === 'van-service' ? `${tpl.name} — ${fse.reg}` : tpl.name;
+    const intervalDays = tpl.defaultIntervalDays;
+    const warningDays = tpl.defaultWarningDays;
 
-    const lastActivityDate = addDays(expiryDate, -spec.intervalDays);
+    const lastActivityDate = addDays(expiryDate, -intervalDays);
     const loggedTimestamp = `${lastActivityDate}T14:00:00.000Z`;
 
     const item: TrackerItem = {
       id,
-      title: spec.title,
-      category: spec.category,
+      title,
+      category: tpl.category,
       airportCode: null,
       airportName: null,
       engineerId: fse.id,
       engineerName: fse.name,
       mode: 'FixedExpiry',
-      intervalDays: spec.intervalDays,
-      warningDays: spec.warningDays,
+      intervalDays,
+      warningDays,
       lastActivityDate,
       expiryDate,
       notes,
@@ -553,7 +513,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       loggedByName: fse.name,
       previousExpiryDate: addDays(lastActivityDate, -1),
       newExpiryDate: expiryDate,
-      notes: `${spec.title} recorded.`,
+      notes: `${title} recorded.`,
     });
   };
 

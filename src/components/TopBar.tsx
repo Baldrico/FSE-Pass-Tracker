@@ -1,4 +1,10 @@
+/**
+ * Sticky application header with view tabs, active FSE selector, Manage Users trigger,
+ * and clickable urgency summary pills that jump to pre-filtered RRC Matrix views.
+ */
+import { useMemo } from 'react';
 import { ClipboardList, Grid3X3, ShieldCheck, Users } from 'lucide-react';
+import { summarizeTimerBuckets } from '../domain/statusEngine';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
 export type AppTab = 'my-timers' | 'rrc-matrix' | 'activity-log';
@@ -16,6 +22,15 @@ interface TopBarProps {
   allTimers: TrackerItemWithStatus[];
 }
 
+const NAV_ITEMS: ReadonlyArray<{ id: AppTab; label: string; icon: typeof ShieldCheck }> = [
+  { id: 'my-timers', label: 'FSE Timers', icon: ShieldCheck },
+  { id: 'rrc-matrix', label: 'RRC Matrix', icon: Grid3X3 },
+  { id: 'activity-log', label: 'Activity Log', icon: ClipboardList },
+];
+
+const GHOST_BUTTON_CLASS =
+  'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink transition hover:bg-sunken';
+
 export function TopBar({
   activeTab,
   onTabChange,
@@ -27,24 +42,10 @@ export function TopBar({
   onResetSession,
   allTimers,
 }: TopBarProps) {
-  const expiringSoonCount = allTimers.filter(
-    (t) => t.status === 'Expiring Soon' && t.urgencyTier !== 'flashing'
-  ).length;
-  const dueTodayCount = allTimers.filter((t) => t.urgencyTier === 'flashing').length;
-  const overdueCount = allTimers.filter(
-    (t) => t.status === 'Parked' || t.status === 'Expired'
-  ).length;
-
-  const sortedUsers = [...users].sort((a, b) => a.name.localeCompare(b.name));
-
-  const navItems: Array<{ id: AppTab; label: string; icon: typeof ShieldCheck }> = [
-    { id: 'my-timers', label: 'FSE Timers', icon: ShieldCheck },
-    { id: 'rrc-matrix', label: 'RRC Matrix', icon: Grid3X3 },
-    { id: 'activity-log', label: 'Activity Log', icon: ClipboardList },
-  ];
-
-  const ghostButton =
-    'inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink transition hover:bg-sunken';
+  const { expiringSoon, dueToday, overdue } = useMemo(
+    () => summarizeTimerBuckets(allTimers),
+    [allTimers]
+  );
 
   return (
     <header className="sticky top-0 z-30 border-t-[3px] border-t-primary border-b border-line bg-surface/95 backdrop-blur">
@@ -68,7 +69,7 @@ export function TopBar({
           </button>
 
           <nav className="flex flex-wrap items-center gap-1" aria-label="Main views">
-            {navItems.map(({ id, label, icon: Icon }) => {
+            {NAV_ITEMS.map(({ id, label, icon: Icon }) => {
               const active = activeTab === id;
               return (
                 <button
@@ -104,7 +105,7 @@ export function TopBar({
               className="min-h-[44px] max-w-[260px] rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink"
             >
               <option value="">Select FSE...</option>
-              {sortedUsers.map((u) => (
+              {users.map((u) => (
                 <option key={u.id} value={u.id}>
                   {u.region ? `${u.name} (${u.region})` : u.name}
                 </option>
@@ -115,7 +116,7 @@ export function TopBar({
               onClick={onOpenAddUser}
               aria-label="Manage Users"
               title="Add or delete FSE users"
-              className={ghostButton}
+              className={GHOST_BUTTON_CLASS}
             >
               <Users className="h-4 w-4" aria-hidden="true" />
               <span>Users</span>
@@ -130,16 +131,16 @@ export function TopBar({
             title="Open Dispatch Table filtered to Expiring Soon"
             className="tier-yellow cursor-pointer rounded-full px-2.5 py-1 font-semibold transition hover:brightness-95"
           >
-            Expiring Soon: {expiringSoonCount}
+            Expiring Soon: {expiringSoon}
           </button>
-          {dueTodayCount > 0 && (
+          {dueToday > 0 && (
             <button
               type="button"
               onClick={() => onSummaryPillClick('Due Today')}
               title="Open Dispatch Table filtered to Due Today"
               className="urgency-pulsing cursor-pointer rounded-full px-2.5 py-1 transition hover:brightness-110"
             >
-              Due Today: {dueTodayCount}
+              Due Today: {dueToday}
             </button>
           )}
           <button
@@ -147,12 +148,12 @@ export function TopBar({
             onClick={() => onSummaryPillClick('Overdue')}
             title="Open Dispatch Table filtered to Parked / Expired"
             className={
-              overdueCount > 0
+              overdue > 0
                 ? 'tier-red cursor-pointer rounded-full px-2.5 py-1 font-semibold transition hover:brightness-95'
                 : 'cursor-pointer rounded-full border border-line bg-sunken px-2.5 py-1 font-semibold text-muted transition hover:bg-line/40'
             }
           >
-            Parked / Expired: {overdueCount}
+            Parked / Expired: {overdue}
           </button>
         </div>
       </div>

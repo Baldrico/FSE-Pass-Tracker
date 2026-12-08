@@ -1,10 +1,21 @@
+/**
+ * Read-only RRC Dispatch dashboard: priority triage lists ("Due today", "Next 5 days",
+ * "Parked / expired") plus filterable Dispatch Table and Airport x FSE coverage Grid.
+ */
 import { useEffect, useMemo, useState } from 'react';
 import { Grid3X3, List, Search } from 'lucide-react';
-import { getCategoryIcon } from '../components/CategoryIcon';
+import {
+  getAirportTemplates,
+  getAirsideShortTag,
+  getCategoryIcon,
+} from '../components/CategoryIcon';
 import { StatusBadge } from '../components/StatusBadge';
 import type { SummaryPillStatus } from '../components/TopBar';
+import { matchesStatusFilter } from '../domain/statusEngine';
 import {
   isAirsideCategory,
+  type AirsideCategory,
+  type StatusFilterOption,
   type TimerCategory,
   type TimerTemplate,
   type TrackerItemWithStatus,
@@ -24,186 +35,42 @@ interface RrcMatrixPageProps {
 }
 
 type ViewMode = 'table' | 'grid';
-type StatusOption = 'All' | 'Live' | 'Expiring Soon' | 'Due Today' | 'Overdue';
+type MatrixStatusOption = Extract<
+  StatusFilterOption,
+  'All' | 'Live' | 'Expiring Soon' | 'Due Today' | 'Overdue'
+>;
 type MatrixCategoryOption = 'Airside All' | TimerCategory | 'All';
+type GridCategoryScope = 'Airside All' | AirsideCategory;
 
-const AIRSIDE_ORDER: Record<string, number> = {
+const AIRSIDE_ORDER: Record<AirsideCategory, number> = {
   'Airport Pass': 0,
   'Airside Driving Permit': 1,
   'Airside Van Pass': 2,
 };
 
-function shortPassTag(category: TimerCategory): string {
-  if (category === 'Airside Driving Permit') return 'ADP';
-  if (category === 'Airside Van Pass') return 'Van';
-  return 'Pass';
+const CONTROL_CLASS =
+  'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60';
+
+function matchesCategoryFilter(cat: TimerCategory, filter: MatrixCategoryOption): boolean {
+  if (filter === 'All') return true;
+  if (filter === 'Airside All') return isAirsideCategory(cat);
+  return cat === filter;
 }
 
-export function RrcMatrixPage({
-  users,
-  templates,
-  timers,
-  quickFilter,
-}: RrcMatrixPageProps) {
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
-  const [airportFilter, setAirportFilter] = useState<string>('All');
-  const [categoryFilter, setCategoryFilter] = useState<MatrixCategoryOption>(
-    quickFilter ? 'All' : 'Airside All'
-  );
-  const [statusFilter, setStatusFilter] = useState<StatusOption>(
-    quickFilter?.status ?? 'All'
-  );
-  const [search, setSearch] = useState('');
-
-  useEffect(() => {
-    if (!quickFilter) return;
-    setViewMode('table');
-    setAirportFilter('All');
-    setCategoryFilter('All');
-    setStatusFilter(quickFilter.status);
-    setSearch('');
-  }, [quickFilter]);
-
-  const airportTemplates = useMemo(
-    () => templates.filter((t) => t.category === 'Airport Pass' && t.airportCode),
-    [templates]
-  );
-
-  const fseUsers = useMemo(
-    () => [...users].sort((a, b) => a.name.localeCompare(b.name)),
-    [users]
-  );
-
-  const gridCategoryScope: 'Airside All' | 'Airport Pass' | 'Airside Driving Permit' | 'Airside Van Pass' =
-    categoryFilter === 'Airport Pass' ||
-    categoryFilter === 'Airside Driving Permit' ||
-    categoryFilter === 'Airside Van Pass'
-      ? categoryFilter
-      : 'Airside All';
-
-  const matchesCategoryFilter = (cat: TimerCategory, filter: MatrixCategoryOption): boolean => {
-    if (filter === 'All') return true;
-    if (filter === 'Airside All') return isAirsideCategory(cat);
-    return cat === filter;
-  };
-
-  const liveCountsByAirport = useMemo(() => {
-    const map = new Map<string, number>();
-    const scope = viewMode === 'grid' ? gridCategoryScope : categoryFilter;
-    for (const t of timers) {
-      if (
-        isAirsideCategory(t.category) &&
-        matchesCategoryFilter(t.category, scope) &&
-        t.airportCode &&
-        (t.status === 'Active' || t.status === 'Expiring Soon')
-      ) {
-        map.set(t.airportCode, (map.get(t.airportCode) ?? 0) + 1);
-      }
-    }
-    return map;
-  }, [timers, viewMode, gridCategoryScope, categoryFilter]);
-
-  const filteredTimers = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return timers
-      .filter((t) => matchesCategoryFilter(t.category, categoryFilter))
-      .filter((t) => (airportFilter === 'All' ? true : t.airportCode === airportFilter))
-      .filter((t) => {
-        if (statusFilter === 'All') return true;
-        if (statusFilter === 'Live') return t.status === 'Active' || t.status === 'Expiring Soon';
-        if (statusFilter === 'Due Today') return t.urgencyTier === 'flashing';
-        if (statusFilter === 'Expiring Soon') {
-          return t.status === 'Expiring Soon' && t.urgencyTier !== 'flashing';
-        }
-        if (statusFilter === 'Overdue') return t.status === 'Parked' || t.status === 'Expired';
-        return t.status === statusFilter;
-      })
-      .filter((t) => {
-        if (!q) return true;
-        return (
-          t.engineerName.toLowerCase().includes(q) ||
-          t.title.toLowerCase().includes(q) ||
-          t.category.toLowerCase().includes(q) ||
-          (t.airportCode?.toLowerCase().includes(q) ?? false) ||
-          t.notes.toLowerCase().includes(q)
-        );
-      })
-      .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate));
-  }, [timers, categoryFilter, airportFilter, statusFilter, search]);
-
-  const visibleAirportTemplates = useMemo(
-    () =>
-      airportFilter === 'All'
-        ? airportTemplates
-        : airportTemplates.filter((t) => t.airportCode === airportFilter),
-    [airportTemplates, airportFilter]
-  );
-
-  const passLookup = useMemo(() => {
-    const map = new Map<string, TrackerItemWithStatus[]>();
-    for (const t of timers) {
-      if (!isAirsideCategory(t.category) || !t.airportCode) continue;
-      if (!matchesCategoryFilter(t.category, gridCategoryScope)) continue;
-      if (statusFilter === 'Live' && t.status !== 'Active' && t.status !== 'Expiring Soon') {
-        continue;
-      }
-      if (statusFilter === 'Overdue' && t.status !== 'Parked' && t.status !== 'Expired') {
-        continue;
-      }
-      if (statusFilter === 'Due Today' && t.urgencyTier !== 'flashing') {
-        continue;
-      }
-      if (
-        statusFilter === 'Expiring Soon' &&
-        (t.status !== 'Expiring Soon' || t.urgencyTier === 'flashing')
-      ) {
-        continue;
-      }
-      const key = `${t.engineerId}:${t.airportCode}`;
-      const list = map.get(key) ?? [];
-      list.push(t);
-      map.set(key, list);
-    }
-    for (const list of map.values()) {
-      list.sort((a, b) => (AIRSIDE_ORDER[a.category] ?? 9) - (AIRSIDE_ORDER[b.category] ?? 9));
-    }
-    return map;
-  }, [timers, gridCategoryScope, statusFilter]);
-
-  const filteredFsesForGrid = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    if (!q) return fseUsers;
-    return fseUsers.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.region.toLowerCase().includes(q)
-    );
-  }, [fseUsers, search]);
-
-  const priority = useMemo(() => {
-    const byDays = (a: TrackerItemWithStatus, b: TrackerItemWithStatus) =>
-      a.daysRemaining - b.daysRemaining;
-    return {
-      today: timers.filter((t) => t.urgencyTier === 'flashing').sort(byDays),
-      urgent: timers.filter((t) => t.urgencyTier === 'red').sort(byDays),
-      overdue: timers.filter((t) => t.urgencyTier === 'overdue').sort(byDays),
-    };
-  }, [timers]);
-
-  const control =
-    'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60';
-
-  const priorityList = ({
-    title,
-    tone,
-    items,
-    empty,
-    detail,
-  }: {
-    title: string;
-    tone: string;
-    items: TrackerItemWithStatus[];
-    empty: string;
-    detail: (t: TrackerItemWithStatus) => string;
-  }) => (
+function PriorityCard({
+  title,
+  tone,
+  items,
+  empty,
+  detail,
+}: {
+  title: string;
+  tone: string;
+  items: TrackerItemWithStatus[];
+  empty: string;
+  detail: (t: TrackerItemWithStatus) => string;
+}) {
+  return (
     <div className="rounded-xl border border-line bg-surface px-5 py-4">
       <h3 className={`mb-2 text-[13px] font-semibold tracking-wider uppercase ${tone}`}>
         {title} · {items.length}
@@ -229,6 +96,132 @@ export function RrcMatrixPage({
       )}
     </div>
   );
+}
+
+export function RrcMatrixPage({
+  users,
+  templates,
+  timers,
+  quickFilter,
+}: RrcMatrixPageProps) {
+  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [airportFilter, setAirportFilter] = useState<string>('All');
+  const [categoryFilter, setCategoryFilter] = useState<MatrixCategoryOption>(
+    quickFilter ? 'All' : 'Airside All'
+  );
+  const [statusFilter, setStatusFilter] = useState<MatrixStatusOption>(
+    quickFilter?.status ?? 'All'
+  );
+  const [search, setSearch] = useState('');
+
+  useEffect(() => {
+    if (!quickFilter) return;
+    setViewMode('table');
+    setAirportFilter('All');
+    setCategoryFilter('All');
+    setStatusFilter(quickFilter.status);
+    setSearch('');
+  }, [quickFilter]);
+
+  const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
+
+  // The Airport x FSE grid only displays airside categories; clamp non-airside table filters back to "Airside All".
+  const gridCategoryScope: GridCategoryScope =
+    categoryFilter !== 'All' &&
+    categoryFilter !== 'Airside All' &&
+    isAirsideCategory(categoryFilter)
+      ? categoryFilter
+      : 'Airside All';
+
+  const liveCountsByAirport = useMemo(() => {
+    const map = new Map<string, number>();
+    const scope = viewMode === 'grid' ? gridCategoryScope : categoryFilter;
+    for (const t of timers) {
+      if (
+        isAirsideCategory(t.category) &&
+        matchesCategoryFilter(t.category, scope) &&
+        t.airportCode &&
+        matchesStatusFilter(t, 'Live')
+      ) {
+        map.set(t.airportCode, (map.get(t.airportCode) ?? 0) + 1);
+      }
+    }
+    return map;
+  }, [timers, viewMode, gridCategoryScope, categoryFilter]);
+
+  const filteredTimers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return timers
+      .filter((t) => {
+        if (!matchesCategoryFilter(t.category, categoryFilter)) return false;
+        if (airportFilter !== 'All' && t.airportCode !== airportFilter) return false;
+        if (!matchesStatusFilter(t, statusFilter)) return false;
+        if (!q) return true;
+        return (
+          t.engineerName.toLowerCase().includes(q) ||
+          t.title.toLowerCase().includes(q) ||
+          t.category.toLowerCase().includes(q) ||
+          (t.airportCode?.toLowerCase().includes(q) ?? false) ||
+          t.notes.toLowerCase().includes(q)
+        );
+      })
+      .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate));
+  }, [timers, categoryFilter, airportFilter, statusFilter, search]);
+
+  const visibleAirportTemplates = useMemo(
+    () =>
+      airportFilter === 'All'
+        ? airportTemplates
+        : airportTemplates.filter((t) => t.airportCode === airportFilter),
+    [airportTemplates, airportFilter]
+  );
+
+  const passLookup = useMemo(() => {
+    const map = new Map<string, TrackerItemWithStatus[]>();
+    for (const t of timers) {
+      if (!isAirsideCategory(t.category) || !t.airportCode) continue;
+      if (!matchesCategoryFilter(t.category, gridCategoryScope)) continue;
+      if (!matchesStatusFilter(t, statusFilter)) continue;
+
+      const key = `${t.engineerId}:${t.airportCode}`;
+      const list = map.get(key) ?? [];
+      list.push(t);
+      map.set(key, list);
+    }
+    for (const list of map.values()) {
+      list.sort(
+        (a, b) =>
+          (AIRSIDE_ORDER[a.category as AirsideCategory] ?? 9) -
+          (AIRSIDE_ORDER[b.category as AirsideCategory] ?? 9)
+      );
+    }
+    return map;
+  }, [timers, gridCategoryScope, statusFilter]);
+
+  const filteredFsesForGrid = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return users;
+    return users.filter(
+      (u) => u.name.toLowerCase().includes(q) || u.region.toLowerCase().includes(q)
+    );
+  }, [users, search]);
+
+  const priority = useMemo(() => {
+    const byDays = (a: TrackerItemWithStatus, b: TrackerItemWithStatus) =>
+      a.daysRemaining - b.daysRemaining;
+    const today: TrackerItemWithStatus[] = [];
+    const urgent: TrackerItemWithStatus[] = [];
+    const overdue: TrackerItemWithStatus[] = [];
+    for (const t of timers) {
+      if (t.urgencyTier === 'flashing') today.push(t);
+      else if (t.urgencyTier === 'red') urgent.push(t);
+      else if (t.urgencyTier === 'overdue') overdue.push(t);
+    }
+    today.sort(byDays);
+    urgent.sort(byDays);
+    overdue.sort(byDays);
+    return { today, urgent, overdue };
+  }, [timers]);
 
   return (
     <section className="space-y-6">
@@ -236,33 +229,33 @@ export function RrcMatrixPage({
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-ink">RRC Dispatch</h2>
           <p className="mt-1 text-[15px] text-muted">
-            Airside pass cover across {fseUsers.length} FSEs and {airportTemplates.length} UK airports
+            Airside pass cover across {users.length} FSEs and {airportTemplates.length} UK airports
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
-        {priorityList({
-          title: 'Due today',
-          tone: 'text-danger',
-          items: priority.today,
-          empty: 'Nothing parks or expires today.',
-          detail: (t) => (t.mode === 'Inactivity' ? 'parks today' : 'expires today'),
-        })}
-        {priorityList({
-          title: 'Next 5 days',
-          tone: 'text-[var(--tier-orange-fg)]',
-          items: priority.urgent,
-          empty: 'Nothing due in the next 5 days.',
-          detail: (t) => `${t.daysRemaining} day${t.daysRemaining === 1 ? '' : 's'}`,
-        })}
-        {priorityList({
-          title: 'Parked / expired',
-          tone: 'text-ink-2',
-          items: priority.overdue,
-          empty: 'No parked or expired passes.',
-          detail: (t) => `${Math.abs(t.daysRemaining)}d ago`,
-        })}
+        <PriorityCard
+          title="Due today"
+          tone="text-danger"
+          items={priority.today}
+          empty="Nothing parks or expires today."
+          detail={(t) => (t.mode === 'Inactivity' ? 'parks today' : 'expires today')}
+        />
+        <PriorityCard
+          title="Next 5 days"
+          tone="text-[var(--tier-orange-fg)]"
+          items={priority.urgent}
+          empty="Nothing due in the next 5 days."
+          detail={(t) => `${t.daysRemaining} day${t.daysRemaining === 1 ? '' : 's'}`}
+        />
+        <PriorityCard
+          title="Parked / expired"
+          tone="text-ink-2"
+          items={priority.overdue}
+          empty="No parked or expired passes."
+          detail={(t) => `${Math.abs(t.daysRemaining)}d ago`}
+        />
       </div>
 
       <div className="rounded-xl border border-line bg-surface">
@@ -278,7 +271,7 @@ export function RrcMatrixPage({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search engineer, airport, notes"
-              className={`${control} w-full pl-9`}
+              className={`${CONTROL_CLASS} w-full pl-9`}
             />
           </div>
 
@@ -286,7 +279,7 @@ export function RrcMatrixPage({
             aria-label="Airport Filter"
             value={airportFilter}
             onChange={(e) => setAirportFilter(e.target.value)}
-            className={control}
+            className={CONTROL_CLASS}
           >
             <option value="All">All airports ({airportTemplates.length})</option>
             {airportTemplates.map((t) => (
@@ -300,7 +293,7 @@ export function RrcMatrixPage({
             aria-label="Category Filter"
             value={viewMode === 'grid' ? gridCategoryScope : categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as MatrixCategoryOption)}
-            className={control}
+            className={CONTROL_CLASS}
           >
             <option value="Airside All">All Airside Passes (Pass + Driving + Van)</option>
             <option value="Airport Pass">Airport Passes Only</option>
@@ -321,8 +314,8 @@ export function RrcMatrixPage({
           <select
             aria-label="Status Filter"
             value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value as StatusOption)}
-            className={control}
+            onChange={(e) => setStatusFilter(e.target.value as MatrixStatusOption)}
+            className={CONTROL_CLASS}
           >
             <option value="All">All Statuses</option>
             <option value="Live">Live Only (Active + Expiring Soon)</option>
@@ -331,7 +324,11 @@ export function RrcMatrixPage({
             <option value="Overdue">Parked / Expired Only</option>
           </select>
 
-          <div className="inline-flex overflow-hidden rounded-lg border border-line-strong" role="group" aria-label="View">
+          <div
+            className="inline-flex overflow-hidden rounded-lg border border-line-strong"
+            role="group"
+            aria-label="View"
+          >
             {(
               [
                 { id: 'table', label: 'Dispatch Table', Icon: List },
@@ -379,37 +376,37 @@ export function RrcMatrixPage({
                   filteredTimers.map((item) => {
                     const CategoryIcon = getCategoryIcon(item.category);
                     return (
-                    <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
-                      <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
-                        {item.engineerName}
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <CategoryIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                          <span className="font-medium text-ink">{item.title}</span>
-                          {item.category === 'Airside Driving Permit' && (
-                            <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                              ADP
-                            </span>
-                          )}
-                          {item.category === 'Airside Van Pass' && (
-                            <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                              Van
-                            </span>
-                          )}
-                        </div>
-                        {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <StatusBadge item={item} />
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
-                        {item.lastActivityDate ?? '—'}
-                      </td>
-                      <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
-                        {item.effectiveExpiryDate}
-                      </td>
-                    </tr>
+                      <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
+                        <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
+                          {item.engineerName}
+                        </td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <CategoryIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                            <span className="font-medium text-ink">{item.title}</span>
+                            {item.category === 'Airside Driving Permit' && (
+                              <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                                ADP
+                              </span>
+                            )}
+                            {item.category === 'Airside Van Pass' && (
+                              <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                                Van
+                              </span>
+                            )}
+                          </div>
+                          {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
+                        </td>
+                        <td className="px-4 py-3 whitespace-nowrap">
+                          <StatusBadge item={item} />
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
+                          {item.lastActivityDate ?? '—'}
+                        </td>
+                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
+                          {item.effectiveExpiryDate}
+                        </td>
+                      </tr>
                     );
                   })
                 )}
@@ -457,7 +454,7 @@ export function RrcMatrixPage({
                                 >
                                   {showTypePrefix && (
                                     <span className="font-mono text-[10px] font-bold uppercase text-muted">
-                                      {shortPassTag(pass.category)}
+                                      {getAirsideShortTag(pass.category)}
                                     </span>
                                   )}
                                   <StatusBadge item={pass} compact />
