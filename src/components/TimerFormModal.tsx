@@ -39,7 +39,7 @@ export function TimerFormModal({
 }: TimerFormModalProps) {
   const today = todayIso();
   const isEdit = Boolean(existingItem);
-  const fseUsers = users.filter((u) => u.role === 'FSE');
+  const fseUsers = users;
   const airportTemplates = templates.filter(
     (t) => t.category === 'Airport Pass' && Boolean(t.airportCode)
   );
@@ -269,7 +269,7 @@ export function TimerFormModal({
               </div>
               {actingOnBehalf && activeUser && (
                 <p className="mt-0.5 opacity-85">
-                  Editing as {activeUser.name} ({activeUser.role})
+                  Editing as {activeUser.name}
                 </p>
               )}
             </div>

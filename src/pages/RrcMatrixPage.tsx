@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Grid3X3, List, Plus, Search } from 'lucide-react';
+import { Grid3X3, List, Search } from 'lucide-react';
 import { StatusBadge } from '../components/StatusBadge';
 import type { SummaryPillStatus } from '../components/TopBar';
 import {
@@ -20,11 +20,6 @@ interface RrcMatrixPageProps {
   templates: TimerTemplate[];
   timers: TrackerItemWithStatus[];
   quickFilter?: MatrixQuickFilter | null;
-  onLogVisitToday: (item: TrackerItemWithStatus) => Promise<void>;
-  onOpenVisitModal: (item: TrackerItemWithStatus) => void;
-  onOpenRenewModal: (item: TrackerItemWithStatus) => void;
-  onOpenEditModal: (item: TrackerItemWithStatus) => void;
-  onOpenAddModal: (engineerId: string, airportCode?: string) => void;
 }
 
 type ViewMode = 'table' | 'grid';
@@ -48,11 +43,6 @@ export function RrcMatrixPage({
   templates,
   timers,
   quickFilter,
-  onLogVisitToday,
-  onOpenVisitModal,
-  onOpenRenewModal,
-  onOpenEditModal,
-  onOpenAddModal,
 }: RrcMatrixPageProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('table');
   const [airportFilter, setAirportFilter] = useState<string>('All');
@@ -63,8 +53,6 @@ export function RrcMatrixPage({
     quickFilter?.status ?? 'All'
   );
   const [search, setSearch] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!quickFilter) return;
@@ -81,10 +69,7 @@ export function RrcMatrixPage({
   );
 
   const fseUsers = useMemo(
-    () =>
-      users
-        .filter((u) => u.role === 'FSE')
-        .sort((a, b) => a.name.localeCompare(b.name)),
+    () => [...users].sort((a, b) => a.name.localeCompare(b.name)),
     [users]
   );
 
@@ -202,22 +187,8 @@ export function RrcMatrixPage({
     };
   }, [timers]);
 
-  const handleQuickVisit = async (item: TrackerItemWithStatus) => {
-    setBusyId(item.id);
-    setConfirmVisitId(null);
-    try {
-      await onLogVisitToday(item);
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const openFor = (item: TrackerItemWithStatus) =>
-    item.mode === 'Inactivity' ? onOpenVisitModal(item) : onOpenRenewModal(item);
-
   const control =
     'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink disabled:cursor-not-allowed disabled:opacity-60';
-  const smBtn = 'inline-flex min-h-[36px] items-center rounded-md px-2.5 text-xs transition disabled:opacity-50';
 
   const priorityList = ({
     title,
@@ -242,16 +213,12 @@ export function RrcMatrixPage({
         <ul className="divide-y divide-[var(--line)]">
           {items.slice(0, 5).map((t) => (
             <li key={t.id}>
-              <button
-                type="button"
-                onClick={() => openFor(t)}
-                className="flex min-h-[40px] w-full items-center justify-between gap-3 text-left text-sm text-ink hover:underline"
-              >
+              <div className="flex min-h-[40px] w-full items-center justify-between gap-3 text-left text-sm text-ink">
                 <span className="min-w-0 truncate">
                   {t.engineerName} · <b className="font-mono">{t.airportCode ?? t.category}</b>
                 </span>
                 <span className="shrink-0 text-muted">{detail(t)}</span>
-              </button>
+              </div>
             </li>
           ))}
           {items.length > 5 && (
@@ -271,14 +238,6 @@ export function RrcMatrixPage({
             Airside pass cover across {fseUsers.length} FSEs and {airportTemplates.length} UK airports
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onOpenAddModal(fseUsers[0]?.id ?? 'fse-alice')}
-          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-primary px-4 text-sm font-semibold text-primary-fg hover:bg-primary-hover"
-        >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Add Timer
-        </button>
       </div>
 
       <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
@@ -404,121 +363,48 @@ export function RrcMatrixPage({
                   <th className="px-4 py-3">Status</th>
                   <th className="px-4 py-3">Last swipe / renewal</th>
                   <th className="px-4 py-3">Parks / expires</th>
-                  <th className="px-4 py-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {filteredTimers.length === 0 ? (
                   <tr className="border-t border-line">
-                    <td colSpan={6} className="px-4 py-8 text-center text-muted">
+                    <td colSpan={5} className="px-4 py-8 text-center text-muted">
                       No timers match the current filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredTimers.map((item) => {
-                    const isInactivity = item.mode === 'Inactivity';
-                    const isParked = item.status === 'Parked';
-                    return (
-                      <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
-                        <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
-                          {item.engineerName}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="font-medium text-ink">{item.title}</span>
-                            {item.category === 'Airside Driving Permit' && (
-                              <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                                ADP
-                              </span>
-                            )}
-                            {item.category === 'Airside Van Pass' && (
-                              <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                                Van
-                              </span>
-                            )}
-                          </div>
-                          {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <StatusBadge item={item} />
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
-                          {item.lastActivityDate ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
-                          {item.effectiveExpiryDate}
-                        </td>
-                        <td className="px-4 py-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
-                            {isInactivity && !isParked && (
-                              confirmVisitId === item.id ? (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={busyId === item.id}
-                                    onClick={() => handleQuickVisit(item)}
-                                    className={`${smBtn} bg-amber-600 font-semibold text-white hover:bg-amber-700`}
-                                  >
-                                    Confirm for {item.engineerName}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => setConfirmVisitId(null)}
-                                    className={`${smBtn} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`}
-                                  >
-                                    Cancel
-                                  </button>
-                                </>
-                              ) : (
-                                <>
-                                  <button
-                                    type="button"
-                                    disabled={busyId === item.id}
-                                    onClick={() => setConfirmVisitId(item.id)}
-                                    className={`${smBtn} bg-primary font-semibold text-primary-fg hover:bg-primary-hover`}
-                                  >
-                                    Log Visit Today
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onOpenVisitModal(item)}
-                                    className={`${smBtn} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`}
-                                  >
-                                    Backdate
-                                  </button>
-                                </>
-                              )
-                            )}
-                            {isInactivity && isParked && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenVisitModal(item)}
-                                className={`${smBtn} bg-danger font-semibold text-danger-fg hover:bg-danger-hover`}
-                              >
-                                Log Unpark
-                              </button>
-                            )}
-                            {!isInactivity && (
-                              <button
-                                type="button"
-                                onClick={() => onOpenRenewModal(item)}
-                                className={`${smBtn} bg-primary font-semibold text-primary-fg hover:bg-primary-hover`}
-                              >
-                                Renew
-                              </button>
-                            )}
-                            <button
-                              type="button"
-                              onClick={() => onOpenEditModal(item)}
-                              className={`${smBtn} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`}
-                            >
-                              Edit
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
+                  filteredTimers.map((item) => (
+                    <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
+                      <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
+                        {item.engineerName}
+                      </td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-medium text-ink">{item.title}</span>
+                          {item.category === 'Airside Driving Permit' && (
+                            <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                              ADP
+                            </span>
+                          )}
+                          {item.category === 'Airside Van Pass' && (
+                            <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                              Van
+                            </span>
+                          )}
+                        </div>
+                        {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
+                      </td>
+                      <td className="px-4 py-3 whitespace-nowrap">
+                        <StatusBadge item={item} />
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
+                        {item.lastActivityDate ?? '—'}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
+                        {item.effectiveExpiryDate}
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -557,12 +443,10 @@ export function RrcMatrixPage({
                           {cellPasses.length > 0 ? (
                             <div className="flex flex-col items-center gap-1">
                               {cellPasses.map((pass) => (
-                                <button
+                                <span
                                   key={pass.id}
-                                  type="button"
-                                  onClick={() => openFor(pass)}
                                   title={`${fse.name} — ${pass.title} (${pass.category}, expires ${pass.effectiveExpiryDate})`}
-                                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-md"
+                                  className="inline-flex items-center justify-center gap-1 rounded-md"
                                 >
                                   {showTypePrefix && (
                                     <span className="font-mono text-[10px] font-bold uppercase text-muted">
@@ -570,19 +454,16 @@ export function RrcMatrixPage({
                                     </span>
                                   )}
                                   <StatusBadge item={pass} compact />
-                                </button>
+                                </span>
                               ))}
                             </div>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenAddModal(fse.id, tpl.airportCode!)}
-                              title={`Add ${tpl.airportCode} pass for ${fse.name}`}
-                              aria-label={`Add ${tpl.airportCode} pass for ${fse.name}`}
-                              className="inline-flex h-7 w-11 items-center justify-center rounded-md text-line-strong hover:bg-sunken hover:text-ink"
+                            <span
+                              className="inline-flex h-7 w-11 items-center justify-center text-line-strong"
+                              aria-hidden="true"
                             >
                               ·
-                            </button>
+                            </span>
                           )}
                         </td>
                       );

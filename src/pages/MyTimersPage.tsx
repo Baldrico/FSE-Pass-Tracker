@@ -22,7 +22,6 @@ import {
 
 interface MyTimersPageProps {
   activeUser: UserProfile;
-  users: UserProfile[];
   timers: TrackerItemWithStatus[];
   onLogVisitToday: (item: TrackerItemWithStatus) => Promise<void>;
   onOpenVisitModal: (item: TrackerItemWithStatus) => void;
@@ -90,7 +89,6 @@ function CodeTile({ item }: { item: TrackerItemWithStatus }) {
 
 export function MyTimersPage({
   activeUser,
-  users,
   timers,
   onLogVisitToday,
   onOpenVisitModal,
@@ -98,20 +96,15 @@ export function MyTimersPage({
   onOpenAddModal,
   onOpenEditModal,
 }: MyTimersPageProps) {
-  const fseUsers = useMemo(() => users.filter((u) => u.role === 'FSE'), [users]);
-  const [inspectedFseId, setInspectedFseId] = useState<string>(
-    activeUser.role === 'FSE' ? activeUser.id : fseUsers[0]?.id ?? 'fse-alice'
-  );
   const [categoryTab, setCategoryTab] = useState<CategoryTab>('all');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [confirmVisitId, setConfirmVisitId] = useState<string | null>(null);
 
-  const targetEngineerId = activeUser.role === 'FSE' ? activeUser.id : inspectedFseId;
-  const targetEngineer = users.find((u) => u.id === targetEngineerId) ?? fseUsers[0];
+  const targetEngineerId = activeUser.id;
 
   useEffect(() => {
     setConfirmVisitId(null);
-  }, [targetEngineerId, activeUser.id]);
+  }, [activeUser.id]);
 
   const owned = useMemo(
     () => timers.filter((t) => t.engineerId === targetEngineerId),
@@ -167,64 +160,33 @@ export function MyTimersPage({
 
   return (
     <section className="space-y-6">
-      <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2.5 text-xs font-medium ${
-          activeUser.role === 'RRC'
-            ? 'border-line bg-sunken text-ink'
-            : 'tier-green border-line'
-        }`}
-      >
+      <div className="tier-green flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line px-4 py-2.5 text-xs font-medium">
         <div className="flex flex-wrap items-center gap-2">
           <UserCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {activeUser.role === 'RRC' ? (
-            <span>
-              Acting as <strong>RRC: {activeUser.name}</strong> → Viewing{' '}
-              <strong>
-                {targetEngineer?.name ?? 'Engineer'}
-                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
-              </strong>
-            </span>
-          ) : (
-            <span>
-              Viewing your timers ·{' '}
-              <strong>
-                {targetEngineer?.name ?? activeUser.name}
-                {targetEngineer?.region ? ` (${targetEngineer.region})` : ''}
-              </strong>
-            </span>
-          )}
+          <span>
+            Viewing your timers ·{' '}
+            <strong>
+              {activeUser.name}
+              {activeUser.region ? ` (${activeUser.region})` : ''}
+            </strong>
+          </span>
         </div>
         <span className="text-[11px] opacity-85">
-          All visits &amp; edits here apply to <strong>{targetEngineer?.name ?? 'Engineer'}</strong>
+          All visits &amp; edits here apply to <strong>{activeUser.name}</strong>
         </span>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight text-ink">
-            {activeUser.role === 'FSE' ? 'My Timers' : `Inspecting ${targetEngineer?.name ?? 'FSE'}`}
-          </h2>
+          <h2 className="text-3xl font-bold tracking-tight text-ink">My Timers</h2>
           <p className="mt-1 text-[15px] text-muted">
-            {targetEngineer ? `${targetEngineer.name} · ${targetEngineer.region} · ` : ''}
-            {counts.airports} airport passes, {counts.compliance} compliance timers
+            {activeUser.name}
+            {activeUser.region ? ` · ${activeUser.region}` : ''} · {counts.airports} airport passes,{' '}
+            {counts.compliance} compliance timers
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {activeUser.role === 'RRC' && (
-            <select
-              aria-label="Inspect Engineer"
-              value={targetEngineerId}
-              onChange={(e) => setInspectedFseId(e.target.value)}
-              className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink"
-            >
-              {fseUsers.map((u) => (
-                <option key={u.id} value={u.id}>
-                  {u.name} ({u.region})
-                </option>
-              ))}
-            </select>
-          )}
           <button type="button" onClick={() => onOpenAddModal(targetEngineerId)} className={btnPrimary}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add Timer

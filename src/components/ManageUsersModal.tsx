@@ -4,7 +4,6 @@ import type {
   CreateUserInput,
   TrackerItemWithStatus,
   UserProfile,
-  UserRole,
 } from '../types/tracker';
 
 interface ManageUsersModalProps {
@@ -30,7 +29,6 @@ export function ManageUsersModal({
 
   // Add user state
   const [name, setName] = useState('');
-  const [role, setRole] = useState<UserRole>('FSE');
   const [region, setRegion] = useState('');
   const [email, setEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +36,6 @@ export function ManageUsersModal({
 
   // Delete users state
   const [search, setSearch] = useState('');
-  const [roleFilter, setRoleFilter] = useState<'All' | UserRole>('All');
   const [confirmingId, setConfirmingId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
@@ -53,7 +50,6 @@ export function ManageUsersModal({
   const filteredUsers = useMemo(() => {
     const q = search.trim().toLowerCase();
     return users
-      .filter((u) => (roleFilter === 'All' ? true : u.role === roleFilter))
       .filter((u) => {
         if (!q) return true;
         return (
@@ -62,11 +58,8 @@ export function ManageUsersModal({
           u.email.toLowerCase().includes(q)
         );
       })
-      .sort((a, b) => {
-        if (a.role !== b.role) return a.role === 'RRC' ? -1 : 1;
-        return a.name.localeCompare(b.name);
-      });
-  }, [users, roleFilter, search]);
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [users, search]);
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -75,8 +68,7 @@ export function ManageUsersModal({
     try {
       await onCreate({
         name: name.trim(),
-        role,
-        region: role === 'RRC' ? '' : region.trim(),
+        region: region.trim(),
         email: email.trim(),
       });
       onClose();
@@ -117,7 +109,7 @@ export function ManageUsersModal({
               <h2 id="manage-users-modal-title" className="text-base font-bold text-slate-900">
                 Manage Users
               </h2>
-              <p className="text-xs text-slate-500">Add or remove FSE &amp; RRC team members</p>
+              <p className="text-xs text-slate-500">Add or remove FSE team members</p>
             </div>
           </div>
           <button
@@ -189,50 +181,28 @@ export function ManageUsersModal({
               />
             </div>
 
-            <div className={role === 'FSE' ? 'grid grid-cols-1 gap-3 sm:grid-cols-2' : ''}>
-              <div>
-                <label
-                  htmlFor="new-user-role"
-                  className="block text-sm font-medium text-slate-700"
-                >
-                  Role
-                </label>
-                <select
-                  id="new-user-role"
-                  value={role}
-                  onChange={(e) => setRole(e.target.value as UserRole)}
-                  className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                >
-                  <option value="FSE">FSE (Field Engineer)</option>
-                  <option value="RRC">RRC (Coordinator)</option>
-                </select>
-              </div>
-
-              {role === 'FSE' && (
-                <div>
-                  <label
-                    htmlFor="new-user-region"
-                    className="block text-sm font-medium text-slate-700"
-                  >
-                    Region
-                  </label>
-                  <input
-                    id="new-user-region"
-                    type="text"
-                    required
-                    list="existing-regions-list"
-                    placeholder="e.g. South East"
-                    value={region}
-                    onChange={(e) => setRegion(e.target.value)}
-                    className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-                  />
-                  <datalist id="existing-regions-list">
-                    {existingRegions.map((r) => (
-                      <option key={r} value={r} />
-                    ))}
-                  </datalist>
-                </div>
-              )}
+            <div>
+              <label
+                htmlFor="new-user-region"
+                className="block text-sm font-medium text-slate-700"
+              >
+                Region
+              </label>
+              <input
+                id="new-user-region"
+                type="text"
+                required
+                list="existing-regions-list"
+                placeholder="e.g. South East"
+                value={region}
+                onChange={(e) => setRegion(e.target.value)}
+                className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+              />
+              <datalist id="existing-regions-list">
+                {existingRegions.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
             </div>
 
             <div>
@@ -281,16 +251,6 @@ export function ManageUsersModal({
                   className="min-h-[40px] w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm focus:border-emerald-500 focus:outline-none"
                 />
               </div>
-              <select
-                aria-label="Filter by role"
-                value={roleFilter}
-                onChange={(e) => setRoleFilter(e.target.value as 'All' | UserRole)}
-                className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-3 text-sm focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="All">All Roles</option>
-                <option value="RRC">RRC Only</option>
-                <option value="FSE">FSE Only</option>
-              </select>
             </div>
 
             <p className="mb-2 text-xs text-slate-500">
@@ -309,19 +269,10 @@ export function ManageUsersModal({
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span
-                          className={`rounded px-1.5 py-0.5 text-[10px] font-bold uppercase ${
-                            u.role === 'RRC'
-                              ? 'bg-indigo-100 text-indigo-800'
-                              : 'bg-emerald-100 text-emerald-800'
-                          }`}
-                        >
-                          {u.role}
-                        </span>
                         <span className="truncate font-semibold text-slate-900">{u.name}</span>
                       </div>
                       <div className="truncate text-xs text-slate-500">
-                        {u.role === 'FSE' && u.region ? `${u.region} · ` : ''}
+                        {u.region ? `${u.region} · ` : ''}
                         {u.email}
                         {count > 0 ? ` · ${count} timer${count === 1 ? '' : 's'}` : ''}
                       </div>

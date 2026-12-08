@@ -81,7 +81,7 @@ export function RenewModal({ item, activeUser, onClose, onSubmit }: RenewModalPr
             <p className="mt-0.5 text-xs text-slate-600">
               Current expiry: {item.effectiveExpiryDate}
               {actingOnBehalf && activeUser
-                ? ` · Logged by ${activeUser.name} (${activeUser.role})`
+                ? ` · Logged by ${activeUser.name}`
                 : ''}
             </p>
           </div>

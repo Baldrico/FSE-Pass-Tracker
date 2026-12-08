@@ -85,7 +85,7 @@ export function VisitModal({ item, activeUser, onClose, onSubmit }: VisitModalPr
             <p className="mt-0.5 text-xs text-slate-600">
               Window: {item.intervalDays}d
               {actingOnBehalf && activeUser
-                ? ` · Logged by ${activeUser.name} (${activeUser.role})`
+                ? ` · Logged by ${activeUser.name}`
                 : ''}
             </p>
           </div>

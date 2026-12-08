@@ -34,7 +34,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
   const [search, setSearch] = useState('');
 
   const fseUsers = useMemo(
-    () => users.filter((u) => u.role === 'FSE').sort((a, b) => a.name.localeCompare(b.name)),
+    () => [...users].sort((a, b) => a.name.localeCompare(b.name)),
     [users]
   );
 
