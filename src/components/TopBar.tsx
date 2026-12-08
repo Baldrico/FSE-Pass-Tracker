@@ -38,7 +38,7 @@ export function TopBar({
   const sortedUsers = [...users].sort((a, b) => a.name.localeCompare(b.name));
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof ShieldCheck }> = [
-    { id: 'my-timers', label: 'My Timers', icon: ShieldCheck },
+    { id: 'my-timers', label: 'FSE Timers', icon: ShieldCheck },
     { id: 'rrc-matrix', label: 'RRC Matrix', icon: Grid3X3 },
     { id: 'activity-log', label: 'Activity Log', icon: ClipboardList },
   ];

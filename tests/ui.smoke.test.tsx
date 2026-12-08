@@ -311,7 +311,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
   });
 
-  it('keeps RRC Matrix strictly read-only across Dispatch Table and Airport x FSE Grid and logs FSE edits from My Timers', async () => {
+  it('keeps RRC Matrix strictly read-only across Dispatch Table and Airport x FSE Grid and logs FSE edits from FSE Timers', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
 
@@ -338,8 +338,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const grid = await screen.findByTestId('airport-fse-grid');
     expect(within(grid).queryAllByRole('button')).toHaveLength(0);
 
-    // Editing happens on My Timers and attributes to the active FSE
-    await user.click(screen.getByRole('button', { name: /My Timers/i }));
+    // Editing happens on FSE Timers and attributes to the active FSE
+    await user.click(screen.getByRole('button', { name: /FSE Timers/i }));
     const editBtn = (await screen.findAllByRole('button', { name: /^Edit /i }))[0];
     await user.click(editBtn);
 
@@ -401,7 +401,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(alert).toHaveTextContent(/Pass is now Parked/i);
   });
 
-  it('lands directly on read-only RRC Matrix when no FSE is saved (or stale RRC id), prompts FSE picker only for My Timers, and allows cancelling back', async () => {
+  it('lands directly on read-only RRC Matrix when no FSE is saved (or stale RRC id), prompts FSE picker only for FSE Timers, and allows cancelling back', async () => {
     const user = userEvent.setup();
     localStorage.setItem('fse-active-user', 'rrc-carol');
 
@@ -413,8 +413,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('');
 
-    // Clicking My Timers opens FSE-only picker; cancelling keeps user on RRC Matrix
-    await user.click(screen.getByRole('button', { name: /My Timers/i }));
+    // Clicking FSE Timers opens FSE-only picker; cancelling keeps user on RRC Matrix
+    await user.click(screen.getByRole('button', { name: /FSE Timers/i }));
     const picker = await screen.findByRole('dialog', { name: /Who are you\?/i });
     expect(within(picker).queryByText(/RRC Coordinators/i)).not.toBeInTheDocument();
 
@@ -425,8 +425,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
     expect(userSelect.value).toBe('');
 
-    // Clicking My Timers again and picking Bob Singh switches to My Timers and persists
-    await user.click(screen.getByRole('button', { name: /My Timers/i }));
+    // Clicking FSE Timers again and picking Bob Singh switches to FSE Timers and persists
+    await user.click(screen.getByRole('button', { name: /FSE Timers/i }));
     const picker2 = await screen.findByRole('dialog', { name: /Who are you\?/i });
     await user.type(within(picker2).getByLabelText(/Search engineers/i), 'Bob');
     await user.click(within(picker2).getByRole('button', { name: /Bob Singh/i }));
@@ -436,7 +436,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
     expect(localStorage.getItem('fse-active-user')).toBe('fse-bob');
     expect(userSelect.value).toBe('fse-bob');
-    expect(await screen.findByRole('heading', { name: /My Timers/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /FSE Timers/i })).toBeInTheDocument();
 
     // Open Edit modal on one of Bob's timers and reassign to Alice -> warning appears
     const editBtn = screen.getAllByRole('button', { name: /^Edit /i })[0];

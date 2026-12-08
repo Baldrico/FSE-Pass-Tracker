@@ -178,7 +178,7 @@ export function MyTimersPage({
 
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight text-ink">My Timers</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-ink">FSE Timers</h2>
           <p className="mt-1 text-[15px] text-muted">
             {activeUser.name}
             {activeUser.region ? ` · ${activeUser.region}` : ''} · {counts.airports} airport passes,{' '}

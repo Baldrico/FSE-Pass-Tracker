@@ -6,7 +6,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 
 ## Key Features
 
-- **Zero-Friction Read-Only RRC View & FSE-Only Profiles:** Only Field Service Engineers have user profiles (no RRC user accounts or roles). Opening the app with no saved FSE lands straight on the read-only **RRC Matrix** with no blocking prompt. FSEs select their name from the top-bar **Active User** dropdown (or when clicking **My Timers**) to add/edit timers, log visits, and record `Activity Log` attribution.
+- **Zero-Friction Read-Only RRC View & FSE-Only Profiles:** Only Field Service Engineers have user profiles (no RRC user accounts or roles). Opening the app with no saved FSE lands straight on the read-only **RRC Matrix** with no blocking prompt. FSEs select their name from the top-bar **Active User** dropdown (or when clicking **FSE Timers**) to add/edit timers, log visits, and record `Activity Log` attribution.
 - **Exact 6-Tier Visual Countdown System:**
   - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
   - `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
