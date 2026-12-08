@@ -1,22 +1,23 @@
 # FSE Pass Tracker (POC & SharePoint Blueprint)
 
-A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Call Schedulers (**RRC**) to track airside airport pass inactivity windows and recurring compliance timers (Van MOT, Airside Safety Training, First Aid), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
+A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Call Schedulers (**RRC**) to track airside airport pass inactivity windows, Airside Driving Permits (ADP), Airside Van Passes, and recurring compliance timers (Van MOT, Airside Safety Training, First Aid), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
 
 ---
 
 ## Key Features
 
-- **Open Team Access (No Auth Friction):** Anyone can open the read-only **RRC Matrix** immediately without picking a user. Field Service Engineers select their name via the top-bar **Active User** selector (or when opening **My Timers**) to manage their timers and record `Activity Log` attribution.
+- **Zero-Friction Read-Only RRC View & FSE-Only Profiles:** Only Field Service Engineers have user profiles (no RRC user accounts or roles). Opening the app with no saved FSE lands straight on the read-only **RRC Matrix** with no blocking prompt. FSEs select their name from the top-bar **Active User** dropdown (or when clicking **My Timers**) to add/edit timers, log visits, and record `Activity Log` attribution.
 - **Exact 6-Tier Visual Countdown System:**
   - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
   - `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
   - `6–12` days: **Orange** (`Soon`)
   - `1–5` days: **Red** (`Urgent`)
-  - `0` days (expiry / park day): **Dark Red Pulsing Red** (`PARKS TODAY` / `EXPIRES TODAY` — still swipeable)
-  - `< 0` days: **Dark Red Pulsing Red** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
-- **Light & Dark Mode:** One-tap Sun/Moon theme switcher in the top bar with OS `prefers-color-scheme` detection and `localStorage` persistence (`fse-theme`).
+  - `0` days (expiry / park day): **Dark Red Pulsing** (`PARKS TODAY` / `EXPIRES TODAY` — still swipeable)
+  - `< 0` days: **Dark Red Pulsing** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
+- **Automatic Light & Dark Mode:** Follows the OS/browser `prefers-color-scheme` automatically (no manual theme toggle required).
 - **Parked Pass Unpark Guard:** `Parked` airport passes replace one-tap `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and the pass was swiped airside on that date (rejecting stale dates where `visitDate + intervalDays < today`).
-- **Read-Only RRC Dispatch Matrix:** Filterable by Airport, Category (defaults to `Airside All`), Status (`Live Only`, `Expiring Soon`, `Parked / Expired`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`).
+- **Read-Only RRC Dispatch Matrix:** Priority summary cards plus filters for Airport, Category (defaults to `Airside All`), Status (`All`, `Expiring Soon`, `Due Today`, `Overdue`, `Active`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`). Clicking top-bar status summary pills jumps straight to the filtered Dispatch Table.
+- **FSE User Management:** Add or delete FSE profiles (Name, Region, Email) via the **Users** modal; deleting an FSE archives their active timers while preserving Activity Log history.
 - **Immutable Activity Log:** Records `activityDate` vs. `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transition, and notes.
 - **SharePoint-Ready Data Boundary:** Zero direct `fetch()` calls in React components—every read/write flows through `IDataService` (`src/services/DataService.ts`) using flat scalar SharePoint-compatible columns and shared pure UTC date math (`src/domain/statusEngine.ts`). See [`docs/SHAREPOINT-PORTING-MAP.md`](docs/SHAREPOINT-PORTING-MAP.md).
 
