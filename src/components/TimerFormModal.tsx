@@ -77,20 +77,30 @@ export function TimerFormModal({
   );
   const [issueDate, setIssueDate] = useState(today);
   const [notes, setNotes] = useState(existingItem?.notes ?? '');
+  const [selectedTemplateId, setSelectedTemplateId] = useState(initialTemplate?.id ?? '');
+  const [templateMenuOpen, setTemplateMenuOpen] = useState(false);
+  const templateMenuRef = useRef<HTMLDivElement | null>(null);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!categoryMenuOpen) return;
+    if (!categoryMenuOpen && !templateMenuOpen) return;
     const handleOutsideClick = (event: MouseEvent) => {
-      if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target as Node)) {
+      const target = event.target as Node;
+      if (categoryMenuOpen && categoryMenuRef.current && !categoryMenuRef.current.contains(target)) {
         setCategoryMenuOpen(false);
+      }
+      if (templateMenuOpen && templateMenuRef.current && !templateMenuRef.current.contains(target)) {
+        setTemplateMenuOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setCategoryMenuOpen(false);
+      if (event.key === 'Escape') {
+        setCategoryMenuOpen(false);
+        setTemplateMenuOpen(false);
+      }
     };
     document.addEventListener('mousedown', handleOutsideClick);
     document.addEventListener('keydown', handleKeyDown);
@@ -98,7 +108,7 @@ export function TimerFormModal({
       document.removeEventListener('mousedown', handleOutsideClick);
       document.removeEventListener('keydown', handleKeyDown);
     };
-  }, [categoryMenuOpen]);
+  }, [categoryMenuOpen, templateMenuOpen]);
 
   const buildDefaultAirsideTitle = (cat: TimerCategory, code: string, name: string): string => {
     if (!code) {
@@ -297,68 +307,156 @@ export function TimerFormModal({
           )}
 
           {!isEdit && (
-            <div>
-              <label htmlFor="template-pick" className="block text-sm font-medium text-slate-700">
+            <div ref={templateMenuRef} className="relative">
+              <label
+                id="template-pick-label"
+                htmlFor="template-pick"
+                className="block text-sm font-medium text-slate-700"
+              >
                 Quick-Fill from Template
               </label>
-              <select
-                id="template-pick"
-                defaultValue={initialTemplate?.id ?? ''}
-                onChange={(e) => applyTemplate(e.target.value)}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
-              >
-                <option value="">-- Choose an Airport or Compliance Template --</option>
-                <optgroup label="UK Airports (Inactivity Passes)">
-                  {templates
-                    .filter((t) => t.category === 'Airport Pass')
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.airportCode} — {t.airportName} ({t.defaultIntervalDays}d window)
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="Airside Permits & Security Clearance">
-                  {templates
-                    .filter(
+              {(() => {
+                const selectedTemplate = templates.find((t) => t.id === selectedTemplateId) ?? null;
+                const SelectedTplIcon = selectedTemplate
+                  ? getCategoryIcon(selectedTemplate.category)
+                  : null;
+                const templateGroups: Array<{
+                  label: string;
+                  iconCategory: TimerCategory;
+                  items: TimerTemplate[];
+                }> = [
+                  {
+                    label: 'UK Airports (Inactivity Passes)',
+                    iconCategory: 'Airport Pass',
+                    items: templates.filter((t) => t.category === 'Airport Pass'),
+                  },
+                  {
+                    label: 'Airside Permits & Security Clearance',
+                    iconCategory: 'Security Clearance',
+                    items: templates.filter(
                       (t) =>
                         t.category === 'Airside Driving Permit' ||
                         t.category === 'Airside Van Pass' ||
                         t.category === 'Security Clearance'
-                    )
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="Vehicle & Fleet">
-                  {templates
-                    .filter((t) => t.category === 'Vehicle')
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="Health, Safety & Training">
-                  {templates
-                    .filter((t) => t.category === 'Training')
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
-                      </option>
-                    ))}
-                </optgroup>
-                <optgroup label="Tools, Calibration & Van Kit">
-                  {templates
-                    .filter((t) => t.category === 'Tools & Calibration')
-                    .map((t) => (
-                      <option key={t.id} value={t.id}>
-                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
-                      </option>
-                    ))}
-                </optgroup>
-              </select>
+                    ),
+                  },
+                  {
+                    label: 'Vehicle & Fleet',
+                    iconCategory: 'Vehicle',
+                    items: templates.filter((t) => t.category === 'Vehicle'),
+                  },
+                  {
+                    label: 'Health, Safety & Training',
+                    iconCategory: 'Training',
+                    items: templates.filter((t) => t.category === 'Training'),
+                  },
+                  {
+                    label: 'Tools, Calibration & Van Kit',
+                    iconCategory: 'Tools & Calibration',
+                    items: templates.filter((t) => t.category === 'Tools & Calibration'),
+                  },
+                ];
+
+                return (
+                  <>
+                    <button
+                      id="template-pick"
+                      type="button"
+                      aria-haspopup="listbox"
+                      aria-expanded={templateMenuOpen}
+                      aria-labelledby="template-pick-label template-pick"
+                      onClick={() => setTemplateMenuOpen((open) => !open)}
+                      className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {SelectedTplIcon && (
+                          <SelectedTplIcon
+                            className="h-4 w-4 shrink-0 text-slate-600"
+                            aria-hidden="true"
+                          />
+                        )}
+                        <span className="truncate">
+                          {selectedTemplate
+                            ? selectedTemplate.airportCode
+                              ? `${selectedTemplate.airportCode} — ${selectedTemplate.airportName} (${selectedTemplate.defaultIntervalDays}d window)`
+                              : `${selectedTemplate.name} (${selectedTemplate.defaultIntervalDays}d / ${selectedTemplate.defaultWarningDays}d warn)`
+                            : '-- Choose an Airport or Compliance Template --'}
+                        </span>
+                      </span>
+                      <ChevronDown
+                        className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                          templateMenuOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </button>
+
+                    {templateMenuOpen && (
+                      <div
+                        role="listbox"
+                        aria-labelledby="template-pick-label"
+                        className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                      >
+                        {templateGroups
+                          .filter((g) => g.items.length > 0)
+                          .map((group) => {
+                            const GroupIcon = getCategoryIcon(group.iconCategory);
+                            return (
+                              <div key={group.label} className="py-1 first:pt-0">
+                                <div className="sticky top-0 flex items-center gap-1.5 border-y border-slate-100 bg-slate-50 px-3 py-1.5 text-[11px] font-semibold tracking-wider text-slate-600 uppercase">
+                                  <GroupIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{group.label}</span>
+                                </div>
+                                <ul>
+                                  {group.items.map((t) => {
+                                    const ItemIcon = getCategoryIcon(t.category);
+                                    const isSelected = t.id === selectedTemplateId;
+                                    const optionLabel = t.airportCode
+                                      ? `${t.airportCode} — ${t.airportName} (${t.defaultIntervalDays}d window)`
+                                      : `${t.name} (${t.defaultIntervalDays}d / ${t.defaultWarningDays}d warn)`;
+                                    return (
+                                      <li key={t.id} role="option" aria-selected={isSelected}>
+                                        <button
+                                          type="button"
+                                          onClick={() => {
+                                            setSelectedTemplateId(t.id);
+                                            applyTemplate(t.id);
+                                            setTemplateMenuOpen(false);
+                                          }}
+                                          className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                                            isSelected
+                                              ? 'bg-emerald-50 font-semibold text-emerald-900'
+                                              : 'text-slate-700 hover:bg-slate-100'
+                                          }`}
+                                        >
+                                          <span className="flex min-w-0 items-center gap-2.5">
+                                            <ItemIcon
+                                              className={`h-4 w-4 shrink-0 ${
+                                                isSelected ? 'text-emerald-700' : 'text-slate-500'
+                                              }`}
+                                              aria-hidden="true"
+                                            />
+                                            <span className="truncate">{optionLabel}</span>
+                                          </span>
+                                          {isSelected && (
+                                            <Check
+                                              className="h-4 w-4 shrink-0 text-emerald-700"
+                                              aria-hidden="true"
+                                            />
+                                          )}
+                                        </button>
+                                      </li>
+                                    );
+                                  })}
+                                </ul>
+                              </div>
+                            );
+                          })}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
           )}
 
