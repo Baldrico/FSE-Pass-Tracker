@@ -36,10 +36,9 @@ function createInMemoryDataService(): IDataService {
     createUser: async (input: CreateUserInput) => {
       const slug = input.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-');
       const user: UserProfile = {
-        id: `${input.role === 'RRC' ? 'rrc' : 'fse'}-${slug}`,
+        id: `fse-${slug}`,
         name: input.name.trim(),
-        role: input.role,
-        region: input.role === 'RRC' ? '' : (input.region ?? '').trim(),
+        region: input.region.trim(),
         email: input.email.trim().toLowerCase(),
       };
       data.users.push(user);
@@ -215,18 +214,13 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('fse-alice');
-    const optgroupLabels = Array.from(userSelect.querySelectorAll('optgroup')).map((g) => g.label);
-    expect(optgroupLabels).not.toContain('Quick Personas');
-    expect(optgroupLabels).toEqual([
-      expect.stringMatching(/^RRC Coordinators/),
-      expect.stringMatching(/^Field Service Engineers/),
-    ]);
+    expect(userSelect.querySelectorAll('optgroup')).toHaveLength(0);
     const optionValues = Array.from(userSelect.options).map((o) => o.value);
     expect(new Set(optionValues).size).toBe(optionValues.length);
-    const carolOption = Array.from(userSelect.options).find((o) => o.value === 'rrc-carol');
-    expect(carolOption?.textContent).toBe('RRC: Carol Davies');
+    expect(optionValues).toContain('');
+    expect(optionValues.some((v) => v.startsWith('rrc-'))).toBe(false);
     const aliceOption = Array.from(userSelect.options).find((o) => o.value === 'fse-alice');
-    expect(aliceOption?.textContent).toBe('FSE: Alice Carter (South East)');
+    expect(aliceOption?.textContent).toBe('Alice Carter (South East)');
 
     const green = document.querySelector('[data-urgency="green"]');
     const yellow = document.querySelector('[data-urgency="yellow"]');
@@ -317,13 +311,12 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
   });
 
-  it('lets RRC Carol filter LGW, toggle Airport x FSE Grid, and logs RRC-attributed edits in Activity Log', async () => {
+  it('keeps RRC Matrix strictly read-only across Dispatch Table and Airport x FSE Grid and logs FSE edits from My Timers', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
 
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    await user.selectOptions(screen.getByLabelText(/Active User/i), 'rrc-carol');
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
 
     const airportFilter = await screen.findByLabelText(/Airport Filter/i);
@@ -334,30 +327,38 @@ describe('FSE Pass Tracker UI smoke tests', () => {
       expect(rows.length).toBeGreaterThan(2);
     });
 
-    const editButtons = screen.getAllByRole('button', { name: /^Edit$/i });
-    await user.click(editButtons[0]);
+    // Dispatch Table is read-only: no Add Timer, Log Visit Today, Edit, or Renew buttons
+    expect(screen.queryByRole('button', { name: /Add Timer/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Log Visit Today/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Edit$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Renew$/i })).not.toBeInTheDocument();
+
+    // Airport x FSE Grid is also read-only: no interactive buttons inside the grid table
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+    const grid = await screen.findByTestId('airport-fse-grid');
+    expect(within(grid).queryAllByRole('button')).toHaveLength(0);
+
+    // Editing happens on My Timers and attributes to the active FSE
+    await user.click(screen.getByRole('button', { name: /My Timers/i }));
+    const editBtn = (await screen.findAllByRole('button', { name: /^Edit /i }))[0];
+    await user.click(editBtn);
 
     const dialog = await screen.findByRole('dialog');
     const notesBox = within(dialog).getByLabelText(/Notes/i);
     await user.clear(notesBox);
-    await user.type(notesBox, 'RRC Gatwick dispatch verified');
+    await user.type(notesBox, 'Alice Gatwick note verified');
     await user.click(within(dialog).getByRole('button', { name: /Save Changes/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
-    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
-    await waitFor(() => {
-      expect(screen.getByTestId('airport-fse-grid')).toBeInTheDocument();
-    });
-
     await user.click(screen.getByRole('button', { name: /Activity Log/i }));
     await waitFor(() => {
-      expect(screen.getByText(/RRC Gatwick dispatch verified/i)).toBeInTheDocument();
+      expect(screen.getByText(/Alice Gatwick note verified/i)).toBeInTheDocument();
     });
-    const logRow = screen.getByText(/RRC Gatwick dispatch verified/i).closest('tr')!;
-    expect(within(logRow).getByText(/Carol Davies/i)).toBeInTheDocument();
+    const logRow = screen.getByText(/Alice Gatwick note verified/i).closest('tr')!;
+    expect(within(logRow).getAllByText(/Alice Carter/i).length).toBeGreaterThanOrEqual(1);
   });
 
   it('contains zero direct fetch() calls outside src/services/DataService.ts', () => {
@@ -400,22 +401,42 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(alert).toHaveTextContent(/Pass is now Parked/i);
   });
 
-  it('prompts "Who are you?" picker on first visit, persists selection, and warns when reassigning timer engineer', async () => {
+  it('lands directly on read-only RRC Matrix when no FSE is saved (or stale RRC id), prompts FSE picker only for My Timers, and allows cancelling back', async () => {
     const user = userEvent.setup();
-    localStorage.removeItem('fse-active-user');
+    localStorage.setItem('fse-active-user', 'rrc-carol');
 
     render(<App dataService={dataService} />);
 
+    // Lands straight on RRC Matrix with no blocking picker modal
+    expect(await screen.findByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
+    const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
+    expect(userSelect.value).toBe('');
+
+    // Clicking My Timers opens FSE-only picker; cancelling keeps user on RRC Matrix
+    await user.click(screen.getByRole('button', { name: /My Timers/i }));
     const picker = await screen.findByRole('dialog', { name: /Who are you\?/i });
-    await user.type(within(picker).getByLabelText(/Search engineers/i), 'Bob');
-    await user.click(within(picker).getByRole('button', { name: /Bob Singh/i }));
+    expect(within(picker).queryByText(/RRC Coordinators/i)).not.toBeInTheDocument();
+
+    await user.click(within(picker).getByRole('button', { name: /Back to RRC Matrix/i }));
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(userSelect.value).toBe('');
+
+    // Clicking My Timers again and picking Bob Singh switches to My Timers and persists
+    await user.click(screen.getByRole('button', { name: /My Timers/i }));
+    const picker2 = await screen.findByRole('dialog', { name: /Who are you\?/i });
+    await user.type(within(picker2).getByLabelText(/Search engineers/i), 'Bob');
+    await user.click(within(picker2).getByRole('button', { name: /Bob Singh/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
     });
     expect(localStorage.getItem('fse-active-user')).toBe('fse-bob');
-    const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('fse-bob');
+    expect(await screen.findByRole('heading', { name: /My Timers/i })).toBeInTheDocument();
 
     // Open Edit modal on one of Bob's timers and reassign to Alice -> warning appears
     const editBtn = screen.getAllByRole('button', { name: /^Edit /i })[0];
@@ -429,7 +450,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     ).toBeInTheDocument();
   });
 
-  it('applies airport/status filters in RRC Grid view and opens RenewModal for FixedExpiry airport passes', async () => {
+  it('applies airport/status filters in read-only RRC Grid view', async () => {
     const user = userEvent.setup();
     await dataService.createTimer(
       {
@@ -443,7 +464,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
         warningDays: 30,
         expiryDate: addDays(todayIso(), 20),
       },
-      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+      { id: 'fse-alice', name: 'Alice Carter' }
     );
 
     render(<App dataService={dataService} />);
@@ -452,32 +473,28 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
     await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
 
-    // Filter to CWL only — grid should only show the CWL airport column header
+    // Filter to CWL only — grid should only show the CWL airport column header and read-only badge
     await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'CWL');
     const grid = screen.getByTestId('airport-fse-grid');
     expect(within(grid).getByText('CWL')).toBeInTheDocument();
     expect(within(grid).queryByText('LHR')).not.toBeInTheDocument();
 
-    // Click Alice's FixedExpiry CWL badge -> should open Renew Compliance Timer modal
     const aliceRow = within(grid).getByText('Alice Carter').closest('tr')!;
-    const cellBtn = within(aliceRow).getByRole('button');
-    await user.click(cellBtn);
-
-    const dialog = await screen.findByRole('dialog');
-    expect(within(dialog).getByText(/Renew Compliance Timer/i)).toBeInTheDocument();
+    expect(within(aliceRow).queryAllByRole('button')).toHaveLength(0);
+    expect(within(aliceRow).getByText(/20d/i)).toBeInTheDocument();
   });
 
-  it('allows adding and deleting users (FSE & RRC) via the Users modal', async () => {
+  it('allows adding and deleting FSE users via the Users modal without role controls', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    // Add a new FSE user
+    // Add a new FSE user (no Role select)
     await user.click(screen.getByRole('button', { name: /Manage Users/i }));
     const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).queryByLabelText(/Role/i)).not.toBeInTheDocument();
 
     await user.type(within(dialog).getByLabelText(/Full Name/i), 'Alex Taylor');
-    await user.selectOptions(within(dialog).getByLabelText(/Role/i), 'FSE');
     await user.type(within(dialog).getByLabelText(/Region/i), 'South East');
     await user.type(within(dialog).getByLabelText(/Email/i), 'alex.taylor@example.test');
     await user.click(within(dialog).getByRole('button', { name: /^Create User$/i }));
@@ -489,34 +506,20 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toMatch(/^fse-alex-taylor/);
 
-    // Add a new RRC user (Region field should be hidden)
-    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
-    const rrcDialog = await screen.findByRole('dialog');
-    await user.type(within(rrcDialog).getByLabelText(/Full Name/i), 'Sam Coordinator');
-    await user.selectOptions(within(rrcDialog).getByLabelText(/Role/i), 'RRC');
-    expect(within(rrcDialog).queryByLabelText(/Region/i)).not.toBeInTheDocument();
-    await user.type(within(rrcDialog).getByLabelText(/Email/i), 'sam.rrc@example.test');
-    await user.click(within(rrcDialog).getByRole('button', { name: /^Create User$/i }));
-
-    await waitFor(() => {
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    });
-    expect(userSelect.value).toMatch(/^rrc-sam-coordinator/);
-    const samOption = Array.from(userSelect.options).find((o) => o.value === userSelect.value);
-    expect(samOption?.textContent).toBe('RRC: Sam Coordinator');
-
-    // Delete an RRC user via the Delete Users tab
+    // Delete the currently active FSE (Alex Taylor) via Delete Users tab (no Role filter)
     await user.click(screen.getByRole('button', { name: /Manage Users/i }));
     const manageDialog = await screen.findByRole('dialog');
     await user.click(within(manageDialog).getByRole('button', { name: /Delete Users/i }));
+    expect(within(manageDialog).queryByLabelText(/Filter by role/i)).not.toBeInTheDocument();
 
-    const daveRow = within(manageDialog).getByText('Dave Evans').closest('li')!;
-    await user.click(within(daveRow).getByRole('button', { name: /^Delete$/i }));
-    await user.click(within(daveRow).getByRole('button', { name: /Confirm/i }));
+    const alexRow = within(manageDialog).getByText('Alex Taylor').closest('li')!;
+    await user.click(within(alexRow).getByRole('button', { name: /^Delete$/i }));
+    await user.click(within(alexRow).getByRole('button', { name: /Confirm/i }));
 
     await waitFor(() => {
-      expect(within(manageDialog).queryByText('Dave Evans')).not.toBeInTheDocument();
+      expect(within(manageDialog).queryByText('Alex Taylor')).not.toBeInTheDocument();
     });
+    expect(userSelect.value).not.toMatch(/^fse-alex-taylor/);
   });
 
   it('follows OS/browser colour scheme automatically without a manual light/dark toggle button', async () => {
@@ -549,7 +552,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
         warningDays: 60,
         expiryDate: addDays(todayIso(), 1095),
       },
-      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+      { id: 'fse-alice', name: 'Alice Carter' }
     );
     await dataService.createTimer(
       {
@@ -563,7 +566,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
         warningDays: 30,
         expiryDate: addDays(todayIso(), 365),
       },
-      { id: 'rrc-carol', name: 'Carol Davies', role: 'RRC' }
+      { id: 'fse-alice', name: 'Alice Carter' }
     );
 
     render(<App dataService={dataService} />);
@@ -608,9 +611,11 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.click(screen.getByRole('button', { name: /Expiring Soon:/i }));
     expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Expiring Soon');
 
-    // Click top-left brand title/icon -> resets app fresh and opens "Who are you?" picker
+    // Click top-left brand title/icon -> resets app fresh to read-only RRC Matrix with no blocking picker
     await user.click(screen.getByRole('button', { name: /FSE Pass Tracker/i }));
     expect(localStorage.getItem('fse-active-user')).toBeNull();
-    expect(await screen.findByRole('dialog', { name: /Who are you\?/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
+    expect((screen.getByLabelText(/Active User/i) as HTMLSelectElement).value).toBe('');
   });
 });

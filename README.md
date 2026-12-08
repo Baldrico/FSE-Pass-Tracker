@@ -6,7 +6,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 
 ## Key Features
 
-- **Open Team Access (No Auth Friction):** Both FSE and RRC personas can view and update all timers. Use the top-bar **Active User** selector to switch context (`My Timers` owner + `Activity Log` attribution).
+- **Open Team Access (No Auth Friction):** Anyone can open the read-only **RRC Matrix** immediately without picking a user. Field Service Engineers select their name via the top-bar **Active User** selector (or when opening **My Timers**) to manage their timers and record `Activity Log` attribution.
 - **Exact 6-Tier Visual Countdown System:**
   - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
   - `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
@@ -16,7 +16,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
   - `< 0` days: **Dark Red Pulsing Red** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
 - **Light & Dark Mode:** One-tap Sun/Moon theme switcher in the top bar with OS `prefers-color-scheme` detection and `localStorage` persistence (`fse-theme`).
 - **Parked Pass Unpark Guard:** `Parked` airport passes replace one-tap `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and the pass was swiped airside on that date (rejecting stale dates where `visitDate + intervalDays < today`).
-- **RRC Dispatch Matrix:** Filterable by Airport, Category (defaults to `Airport Pass`), Status (`Live Only`, `Expiring Soon`, `Parked / Expired`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`).
+- **Read-Only RRC Dispatch Matrix:** Filterable by Airport, Category (defaults to `Airside All`), Status (`Live Only`, `Expiring Soon`, `Parked / Expired`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`).
 - **Immutable Activity Log:** Records `activityDate` vs. `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transition, and notes.
 - **SharePoint-Ready Data Boundary:** Zero direct `fetch()` calls in React components—every read/write flows through `IDataService` (`src/services/DataService.ts`) using flat scalar SharePoint-compatible columns and shared pure UTC date math (`src/domain/statusEngine.ts`). See [`docs/SHAREPOINT-PORTING-MAP.md`](docs/SHAREPOINT-PORTING-MAP.md).
 
@@ -41,7 +41,7 @@ npm run dev
 | `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, Express API, React UI smoke tests) |
 | `npm run build` | TypeScript strict check (`tsc --noEmit`) + Vite production build (`dist/`) |
 | `npm start` | Start production Express server serving both `/api/*` and built `dist/` on `:3001` |
-| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 4 RRC, 10 UK airports) |
+| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 10 UK airports) |
 
 ---
 

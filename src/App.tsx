@@ -65,7 +65,11 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [timers, setTimers] = useState<TrackerItemWithStatus[]>([]);
   const [auditLog, setAuditLog] = useState<ActivityLogEntry[]>([]);
   const [activeUserId, setActiveUserId] = useState<string>(() => readSavedUserId() ?? '');
-  const [activeTab, setActiveTab] = useState<AppTab>('my-timers');
+  const [activeTab, setActiveTab] = useState<AppTab>(() =>
+    readSavedUserId() ? 'my-timers' : 'rrc-matrix'
+  );
+  const [userPickerOpen, setUserPickerOpen] = useState(false);
+  const [pendingTabAfterPick, setPendingTabAfterPick] = useState<AppTab | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
@@ -85,7 +89,9 @@ export function App({ dataService = apiDataService }: AppProps) {
   const handleResetSession = useCallback(() => {
     clearSavedUserId();
     setActiveUserId('');
-    setActiveTab('my-timers');
+    setActiveTab('rrc-matrix');
+    setUserPickerOpen(false);
+    setPendingTabAfterPick(null);
     setMatrixQuickFilter(null);
     setVisitModalItem(null);
     setRenewModalItem(null);
@@ -113,14 +119,25 @@ export function App({ dataService = apiDataService }: AppProps) {
     setTemplates(tpl);
     setTimers(t);
     setAuditLog(log);
+    return u;
   }, [dataService]);
 
   useEffect(() => {
     let mounted = true;
     (async () => {
       try {
-        await refreshData();
-        if (mounted) setLoadError(null);
+        const loadedUsers = await refreshData();
+        if (!mounted) return;
+        setLoadError(null);
+        const savedId = readSavedUserId();
+        if (savedId && loadedUsers.some((u) => u.id === savedId)) {
+          setActiveUserId(savedId);
+          setActiveTab('my-timers');
+        } else {
+          if (savedId) clearSavedUserId();
+          setActiveUserId('');
+          setActiveTab('rrc-matrix');
+        }
       } catch (err) {
         if (mounted) {
           setLoadError(err instanceof Error ? err.message : 'Failed to load tracker data.');
@@ -134,35 +151,57 @@ export function App({ dataService = apiDataService }: AppProps) {
     };
   }, [refreshData]);
 
-  const handleSelectActiveUser = useCallback((userId: string) => {
-    setActiveUserId(userId);
-    saveActiveUserId(userId);
-  }, []);
-
-  const hasValidActiveUser = useMemo(
-    () => Boolean(activeUserId && users.some((u) => u.id === activeUserId)),
+  const activeUser: UserProfile | null = useMemo(
+    () => users.find((u) => u.id === activeUserId) ?? null,
     [users, activeUserId]
   );
 
-  const activeUser: UserProfile = useMemo(() => {
-    return (
-      users.find((u) => u.id === activeUserId) ??
-      users[0] ?? {
-        id: 'fse-alice',
-        name: 'Alice Carter',
-        email: 'fse-alice@example.test',
-        role: 'FSE',
-        region: 'South East',
-      }
-    );
-  }, [users, activeUserId]);
-
-  const actor: ActorContext = useMemo(
-    () => ({ id: activeUser.id, name: activeUser.name, role: activeUser.role }),
+  const actor: ActorContext | null = useMemo(
+    () => (activeUser ? { id: activeUser.id, name: activeUser.name } : null),
     [activeUser]
   );
 
+  const handleTabChange = useCallback(
+    (tab: AppTab) => {
+      if (tab === 'my-timers' && !activeUser) {
+        setPendingTabAfterPick('my-timers');
+        setUserPickerOpen(true);
+        return;
+      }
+      setActiveTab(tab);
+    },
+    [activeUser]
+  );
+
+  const handleSelectActiveUser = useCallback(
+    (userId: string) => {
+      if (!userId) {
+        clearSavedUserId();
+        setActiveUserId('');
+        setActiveTab((current) => (current === 'my-timers' ? 'rrc-matrix' : current));
+        return;
+      }
+      setActiveUserId(userId);
+      saveActiveUserId(userId);
+      setUserPickerOpen(false);
+      if (pendingTabAfterPick) {
+        setActiveTab(pendingTabAfterPick);
+        setPendingTabAfterPick(null);
+      }
+    },
+    [pendingTabAfterPick]
+  );
+
+  const handleCloseUserPicker = useCallback(() => {
+    setUserPickerOpen(false);
+    setPendingTabAfterPick(null);
+  }, []);
+
   const handleLogVisitToday = async (item: TrackerItemWithStatus) => {
+    if (!actor) {
+      setUserPickerOpen(true);
+      return;
+    }
     setActionError(null);
     try {
       await dataService.logVisit(
@@ -178,7 +217,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   };
 
   const handleSubmitVisitModal = async (input: LogVisitInput) => {
-    if (!visitModalItem) return;
+    if (!visitModalItem || !actor) return;
     await dataService.logVisit(visitModalItem.id, input, actor);
     await refreshData();
     showToast(
@@ -189,25 +228,28 @@ export function App({ dataService = apiDataService }: AppProps) {
   };
 
   const handleSubmitRenewModal = async (input: RenewTimerInput) => {
-    if (!renewModalItem) return;
+    if (!renewModalItem || !actor) return;
     await dataService.renewTimer(renewModalItem.id, input, actor);
     await refreshData();
     showToast(`Renewed ${renewModalItem.title} until ${input.newExpiryDate}`);
   };
 
   const handleCreateTimer = async (input: CreateTimerInput) => {
+    if (!actor) return;
     await dataService.createTimer(input, actor);
     await refreshData();
     showToast(`Added ${input.title}`);
   };
 
   const handleUpdateTimer = async (id: string, input: UpdateTimerInput) => {
+    if (!actor) return;
     await dataService.updateTimer(id, input, actor);
     await refreshData();
     showToast('Timer updated');
   };
 
   const handleArchiveTimer = async (id: string) => {
+    if (!actor) return;
     await dataService.archiveTimer(id, actor);
     await refreshData();
     showToast('Timer archived');
@@ -218,29 +260,30 @@ export function App({ dataService = apiDataService }: AppProps) {
     const updatedUsers = await dataService.getUsers();
     setUsers(updatedUsers);
     handleSelectActiveUser(created.id);
-    showToast(`Added ${created.name} (${created.role})`);
+    showToast(`Added ${created.name}`);
   };
 
   const handleDeleteUser = async (target: UserProfile) => {
-    const res = await dataService.deleteUser(target.id, actor);
+    const deleteActor: ActorContext = actor ?? { id: 'system', name: 'System' };
+    const res = await dataService.deleteUser(target.id, deleteActor);
     const updatedUsers = await dataService.getUsers();
     setUsers(updatedUsers);
-    if (activeUserId === target.id && updatedUsers.length > 0) {
-      handleSelectActiveUser(updatedUsers[0].id);
+    if (activeUserId === target.id) {
+      clearSavedUserId();
+      setActiveUserId('');
+      setActiveTab((current) => (current === 'my-timers' ? 'rrc-matrix' : current));
     }
     await refreshData();
     const archivedNote =
       res.archivedTimers > 0
         ? ` (${res.archivedTimers} timer${res.archivedTimers === 1 ? '' : 's'} archived)`
         : '';
-    showToast(`Deleted ${target.name} (${target.role})${archivedNote}`);
+    showToast(`Deleted ${target.name}${archivedNote}`);
   };
 
   const existingRegions = useMemo(
     () =>
-      Array.from(
-        new Set(users.filter((u) => u.role === 'FSE' && u.region).map((u) => u.region))
-      ).sort(),
+      Array.from(new Set(users.filter((u) => u.region).map((u) => u.region))).sort(),
     [users]
   );
 
@@ -267,7 +310,7 @@ export function App({ dataService = apiDataService }: AppProps) {
     <div className="min-h-screen bg-canvas font-sans text-ink">
       <TopBar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
+        onTabChange={handleTabChange}
         users={users}
         activeUser={activeUser}
         onUserChange={handleSelectActiveUser}
@@ -303,10 +346,9 @@ export function App({ dataService = apiDataService }: AppProps) {
           </div>
         )}
 
-        {activeTab === 'my-timers' && (
+        {activeTab === 'my-timers' && activeUser && (
           <MyTimersPage
             activeUser={activeUser}
-            users={users}
             timers={timers}
             onLogVisitToday={handleLogVisitToday}
             onOpenVisitModal={setVisitModalItem}
@@ -326,19 +368,6 @@ export function App({ dataService = apiDataService }: AppProps) {
             templates={templates}
             timers={timers}
             quickFilter={matrixQuickFilter}
-            onLogVisitToday={handleLogVisitToday}
-            onOpenVisitModal={setVisitModalItem}
-            onOpenRenewModal={setRenewModalItem}
-            onOpenEditModal={(item) =>
-              setFormModal({ existingItem: item, defaultEngineerId: item.engineerId })
-            }
-            onOpenAddModal={(engineerId, airportCode) =>
-              setFormModal({
-                existingItem: null,
-                defaultEngineerId: engineerId,
-                prefillAirportCode: airportCode ?? null,
-              })
-            }
           />
         )}
 
@@ -347,7 +376,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         )}
       </main>
 
-      {visitModalItem && (
+      {visitModalItem && activeUser && (
         <VisitModal
           item={visitModalItem}
           activeUser={activeUser}
@@ -356,7 +385,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         />
       )}
 
-      {renewModalItem && (
+      {renewModalItem && activeUser && (
         <RenewModal
           item={renewModalItem}
           activeUser={activeUser}
@@ -365,7 +394,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         />
       )}
 
-      {formModal && (
+      {formModal && activeUser && (
         <TimerFormModal
           existingItem={formModal.existingItem}
           templates={templates}
@@ -391,8 +420,12 @@ export function App({ dataService = apiDataService }: AppProps) {
         />
       )}
 
-      {!loading && users.length > 0 && !hasValidActiveUser && (
-        <UserPickerModal users={users} onSelect={handleSelectActiveUser} />
+      {!loading && users.length > 0 && userPickerOpen && (
+        <UserPickerModal
+          users={users}
+          onSelect={handleSelectActiveUser}
+          onClose={handleCloseUserPicker}
+        />
       )}
     </div>
   );

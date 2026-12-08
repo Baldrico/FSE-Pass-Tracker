@@ -8,7 +8,7 @@ interface TopBarProps {
   activeTab: AppTab;
   onTabChange: (tab: AppTab) => void;
   users: UserProfile[];
-  activeUser: UserProfile;
+  activeUser: UserProfile | null;
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
   onSummaryPillClick: (status: SummaryPillStatus) => void;
@@ -35,8 +35,7 @@ export function TopBar({
     (t) => t.status === 'Parked' || t.status === 'Expired'
   ).length;
 
-  const rrcUsers = users.filter((u) => u.role === 'RRC');
-  const fseUsers = users.filter((u) => u.role === 'FSE');
+  const sortedUsers = [...users].sort((a, b) => a.name.localeCompare(b.name));
 
   const navItems: Array<{ id: AppTab; label: string; icon: typeof ShieldCheck }> = [
     { id: 'my-timers', label: 'My Timers', icon: ShieldCheck },
@@ -54,7 +53,7 @@ export function TopBar({
           <button
             type="button"
             onClick={onResetSession}
-            title="Start fresh and choose user"
+            title="Return to RRC Matrix"
             className="flex cursor-pointer items-center gap-3 rounded-lg px-1 py-0.5 text-left transition hover:bg-sunken"
           >
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary ring-1 ring-line">
@@ -100,30 +99,22 @@ export function TopBar({
             <select
               id="active-user-select"
               aria-label="Active User"
-              value={activeUser.id}
+              value={activeUser?.id ?? ''}
               onChange={(e) => onUserChange(e.target.value)}
               className="min-h-[44px] max-w-[260px] rounded-lg border border-line-strong bg-surface px-3 text-sm font-medium text-ink"
             >
-              <optgroup label={`RRC Coordinators (${rrcUsers.length})`}>
-                {rrcUsers.map((u) => (
-                  <option key={`rrc-${u.id}`} value={u.id}>
-                    RRC: {u.name}
-                  </option>
-                ))}
-              </optgroup>
-              <optgroup label={`Field Service Engineers (${fseUsers.length})`}>
-                {fseUsers.map((u) => (
-                  <option key={`fse-${u.id}`} value={u.id}>
-                    FSE: {u.name} ({u.region})
-                  </option>
-                ))}
-              </optgroup>
+              <option value="">Select FSE...</option>
+              {sortedUsers.map((u) => (
+                <option key={u.id} value={u.id}>
+                  {u.region ? `${u.name} (${u.region})` : u.name}
+                </option>
+              ))}
             </select>
             <button
               type="button"
               onClick={onOpenAddUser}
               aria-label="Manage Users"
-              title="Add or delete FSE/RRC users"
+              title="Add or delete FSE users"
               className={ghostButton}
             >
               <Users className="h-4 w-4" aria-hidden="true" />
