@@ -1,18 +1,18 @@
 # FSE Pass Tracker (POC & SharePoint Blueprint)
 
-A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Resource & Routing Coordinators (**RRC**) to track airside airport pass inactivity windows, Airside Driving Permits (ADP), Airside Van Passes, and recurring compliance timers (Van MOT, Airside Safety Training, First Aid), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
+A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Resource & Routing Coordinators (**RRC**) to track airside airport pass inactivity windows, Airside Driving Permits (ADP), Airside Van Passes, and recurring compliance timers (Security Clearance, Vehicle & Fleet, Health/Safety/Training, Tools & Calibration), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
 
 ---
 
 ## How It Works
 
-- **Read-Only RRC Matrix by Default:** Opening the app with no saved FSE lands directly on the read-only **RRC Matrix** with no login wall or blocking user picker. Coordinators can immediately view priority cards, filter by Airport, Category (defaults to `Airside All`), Status (`All`, `Expiring Soon`, `Due Today`, `Overdue`, `Active`), or Engineer search, and switch between the **Dispatch Table** and the **Airport × FSE Grid** (`30 FSEs × 18 UK Airports`). Clicking the top-bar status pills (`Expiring Soon`, `Due Today`, `Parked / Expired`) jumps straight to the filtered Dispatch Table.
+- **Read-Only RRC Matrix by Default:** Opening the app with no saved FSE lands directly on the read-only **RRC Matrix** with no login wall or blocking user picker. Coordinators can immediately view priority cards, filter by Airport, Category (defaults to `Airside All`), Status (`All`, `Live`, `Expiring Soon`, `Due Today`, `Overdue`), or Engineer search, and switch between the **Dispatch Table** and the **Airport × FSE Grid** (`30 FSEs × 18 UK Airports`). Clicking the top-bar status pills (`Expiring Soon`, `Due Today`, `Parked / Expired`) jumps straight to the filtered Dispatch Table.
 - **FSE-Only User Profiles:** Only Field Service Engineers have user profiles (`name`, `region`, `email`) — there are no RRC user accounts or roles. FSEs pick their name from the top-bar **Active User** dropdown or when clicking **FSE Timers** (which opens a searchable, dismissible FSE picker). Selection persists in `localStorage` (`fse-active-user`), and clicking the top-left **FSE Pass Tracker** header resets the session back to the read-only RRC Matrix.
 - **FSE Timers (Self-Service):** Once an FSE is selected, **FSE Timers** displays their airport passes and compliance timers with:
   - **Two-Tap `Log Visit Today`:** Requires a second tap (`Confirm for <Engineer>`) to prevent accidental swipes.
   - **Backdate Visit:** Record a recent airside swipe with audit tracking of `activityDate` vs. `loggedTimestamp`.
   - **Parked Pass Unpark Guard:** `Parked` airport passes replace `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and rejecting stale dates where `visitDate + intervalDays < today`.
-  - **Renew, Add, Edit & Archive:** Manage fixed-expiry compliance timers and airside permits, with reassignment warnings if changing a timer's owner.
+  - **Renew, Add, Edit & Archive:** Manage fixed-expiry compliance timers and airside permits using a grouped **Quick-Fill from Template** picker and icon-coded category selector, with reassignment warnings if changing a timer's owner.
 - **FSE User Management:** Add or delete FSE profiles via the top-bar **Users** modal. Deleting an FSE archives their active timers while preserving Activity Log history.
 - **Immutable Activity Log:** Records every creation, visit, unpark, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
 
@@ -24,7 +24,11 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 - **Airport Pass (`Inactivity`):** Resets on airside swipe (e.g. 30 / 60 / 90-day inactivity windows across 18 UK airports, default 21-day warning).
 - **Airside Driving Permit (`FixedExpiry`):** 3-year permit per airport (`ADP` tag).
 - **Airside Van Pass (`FixedExpiry`):** 1-year pass per airport (`Van` tag).
-- **Compliance (`FixedExpiry`):** Van MOT, Airside Safety Training, First Aid, and custom timers.
+- **Security Clearance (`FixedExpiry`):** CTC / SC / Counter-Terrorist and background clearances.
+- **Vehicle (`FixedExpiry`):** Van MOT, service intervals, insurance, and fleet checks.
+- **Training (`FixedExpiry`):** Airside Safety, First Aid, Manual Handling, Working at Height, and site induction refreshers.
+- **Tools & Calibration (`FixedExpiry`):** Test equipment calibration, PAT testing, and van kit inspections.
+- **Other (`FixedExpiry` / `Inactivity`):** Custom timers not covered by the built-in templates.
 
 ### 6-Tier Visual Countdown
 - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
