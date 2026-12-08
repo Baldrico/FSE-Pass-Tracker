@@ -14,15 +14,15 @@ All three lists use flat scalar columns—no multi-value lookup joins or nested 
 |---|---|---|---|---|---|
 | `id` | `ID` | Counter (Built-in) | Auto | Yes | Cast to string in SPFx |
 | `title` | `Title` | Single line of text | Yes | No | e.g. `Heathrow (LHR) Airside Pass` |
-| `category` | `Category` | Choice | Yes | **Yes** | `Airport Pass`, `Vehicle`, `Training`, `Other` |
-| `airportCode` | `AirportCode` | Single line of text | No | **Yes** | 3-letter IATA (`LHR`, `LGW`, …) or blank |
+| `category` | `Category` | Choice | Yes | **Yes** | `Airport Pass`, `Airside Driving Permit`, `Airside Van Pass`, `Security Clearance`, `Vehicle`, `Training`, `Tools & Calibration`, `Other` |
+| `airportCode` | `AirportCode` | Single line of text | No* | **Yes** | 3-letter IATA (`LHR`, `LGW`, …); required for `Airside Driving Permit` and `Airside Van Pass` |
 | `airportName` | `AirportName` | Single line of text | No | No | Denormalized display name |
 | `engineerId` | `EngineerId` | Single line of text | Yes | **Yes** | M365 UPN / email or Entra Object ID |
 | `engineerName` | `EngineerName` | Single line of text | Yes | No | Denormalized display name (or Person field) |
 | `mode` | `TimerMode` | Choice | Yes | No | `Inactivity`, `FixedExpiry` |
-| `intervalDays` | `IntervalDays` | Number (0 dec) | No | No | Required for `Inactivity` (30/60/90); optional for `FixedExpiry` |
-| `warningDays` | `WarningDays` | Number (0 dec) | Yes | No | Default `21` for airport passes; `30`–`60` for compliance |
-| `lastActivityDate` | `LastActivityDate` | Single line of text (`YYYY-MM-DD`) or Date Only | No | No | Storing `YYYY-MM-DD` avoids tenant timezone drift |
+| `intervalDays` | `IntervalDays` | Number (0 dec) | No | No | Required for `Inactivity` (30/60/90); renewal interval for `FixedExpiry` (e.g. `1095` ADP, `365` Van Pass) |
+| `warningDays` | `WarningDays` | Number (0 dec) | Yes | No | Default `21` for airport passes; `30`–`60` for compliance & airside permits |
+| `lastActivityDate` | `LastActivityDate` | Single line of text (`YYYY-MM-DD`) or Date Only | No | No | Last swipe, renewal date, or Pass Issue Date on creation for ADP/Van Pass; `YYYY-MM-DD` avoids tenant timezone drift |
 | `expiryDate` | `ExpiryDate` | Single line of text (`YYYY-MM-DD`) or Date Only | Yes | **Yes** | Materialized on every write so views sort server-side |
 | `notes` | `Notes` | Multiple lines of text (Plain) | No | No | Free-form notes |
 | `isArchived` | `IsArchived` | Yes/No (Boolean) | Yes | **Yes** | Default `No`; soft-delete preserves history |
@@ -30,6 +30,7 @@ All three lists use flat scalar columns—no multi-value lookup joins or nested 
 | `updatedBy` | `Editor` | Person (Built-in) | Auto | No | Managed by SharePoint |
 
 **Recommended Indexes:** `EngineerId`, `AirportCode`, `ExpiryDate`, `Category`, `IsArchived`.
+**Active Uniqueness Rule:** Enforce one active (`IsArchived = No`) item per `(EngineerId, Category, AirportCode)` for airside categories (`Airport Pass`, `Airside Driving Permit`, `Airside Van Pass`), allowing an engineer to hold all three types at the same airport without duplicates.
 
 ### List 2: `ActivityLog`
 
@@ -77,6 +78,7 @@ import {
   applyRenewalToTimer,
   applyVisitToTimer,
   computeTimerStatus,
+  matchesStatusFilter,
   todayIso,
 } from '../domain/statusEngine';
 import type { IDataService } from './DataService';
@@ -107,9 +109,12 @@ export class SharePointRestDataService implements IDataService {
     const res = await this.spHttpClient.get(url, SPHttpClient.configurations.v1);
     const json = await res.json();
     const today = todayIso();
-    return (json.value as Record<string, unknown>[])
+    const computed = (json.value as Record<string, unknown>[])
       .map(mapSpRowToTrackerItem)
       .map((item) => computeTimerStatus(item, today));
+    return filters?.status && filters.status !== 'All'
+      ? computed.filter((item) => matchesStatusFilter(item, filters.status!))
+      : computed;
   }
 
   async logVisit(
@@ -140,7 +145,12 @@ export class SharePointRestDataService implements IDataService {
     return computeTimerStatus({ ...current, ...updatedFields }, today);
   }
 
-  // Remaining methods follow the same 1:1 REST pattern (getUsers via Site Users / Entra group)
+  // Remaining methods follow the same 1:1 REST pattern:
+  // - createTimer / updateTimer / archiveTimer / renewTimer / getTemplates / getAuditLog
+  // - getUsers / createUser / deleteUser (FSE-only profiles with no role column):
+  //   pull from an Entra ID security group (read-only) or back with a 4th `FseProfiles`
+  //   SharePoint list (`Title`, `Region`, `Email`) if admins manage FSEs in-app;
+  //   `deleteUser` soft-archives that engineer's active `TrackerItems` to preserve audit history.
 }
 ```
 
