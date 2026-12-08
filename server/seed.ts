@@ -441,35 +441,79 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     }
   };
 
+  type ComplianceKind =
+    | 'mot'
+    | 'van-service'
+    | 'safety'
+    | 'firstaid'
+    | 'asbestos'
+    | 'working-height'
+    | 'gsat'
+    | 'clearance'
+    | 'calibration'
+    | 'pat'
+    | 'safety-kit';
+
   const addComplianceItem = (
     fse: { id: string; name: string; reg: string },
-    kind: 'mot' | 'safety' | 'firstaid',
+    kind: ComplianceKind,
     daysRemaining: number,
     notes = ''
   ) => {
     const id = `item-${String(itemSeq++).padStart(3, '0')}`;
     const expiryDate = addDays(today, daysRemaining);
-    const spec =
-      kind === 'mot'
-        ? {
-            title: `Van MOT — ${fse.reg}`,
-            category: 'Vehicle' as const,
-            intervalDays: 365,
-            warningDays: 30,
-          }
-        : kind === 'safety'
-          ? {
-              title: 'Airside Safety Training',
-              category: 'Training' as const,
-              intervalDays: 730,
-              warningDays: 45,
-            }
-          : {
-              title: 'First Aid at Work',
-              category: 'Training' as const,
-              intervalDays: 1095,
-              warningDays: 60,
-            };
+    const specMap: Record<
+      ComplianceKind,
+      { title: string; category: TrackerItem['category']; intervalDays: number; warningDays: number }
+    > = {
+      mot: { title: `Van MOT — ${fse.reg}`, category: 'Vehicle', intervalDays: 365, warningDays: 30 },
+      'van-service': {
+        title: `Van Service / Maintenance — ${fse.reg}`,
+        category: 'Vehicle',
+        intervalDays: 365,
+        warningDays: 30,
+      },
+      safety: { title: 'Airside Safety Training', category: 'Training', intervalDays: 730, warningDays: 45 },
+      firstaid: { title: 'First Aid at Work', category: 'Training', intervalDays: 1095, warningDays: 60 },
+      asbestos: { title: 'Asbestos Awareness', category: 'Training', intervalDays: 365, warningDays: 30 },
+      'working-height': {
+        title: 'Working at Height / IPAF / PASMA',
+        category: 'Training',
+        intervalDays: 1825,
+        warningDays: 60,
+      },
+      gsat: {
+        title: 'GSAT (General Security Awareness Training)',
+        category: 'Security Clearance',
+        intervalDays: 1825,
+        warningDays: 60,
+      },
+      clearance: {
+        title: 'Security Clearance / CTC / SC / CRC',
+        category: 'Security Clearance',
+        intervalDays: 1825,
+        warningDays: 90,
+      },
+      calibration: {
+        title: 'Test Equipment Calibration',
+        category: 'Tools & Calibration',
+        intervalDays: 365,
+        warningDays: 30,
+      },
+      pat: {
+        title: 'PAT Testing (Portable Tools & Chargers)',
+        category: 'Tools & Calibration',
+        intervalDays: 365,
+        warningDays: 30,
+      },
+      'safety-kit': {
+        title: 'Van Safety Kit (Extinguisher / First Aid / LOLER)',
+        category: 'Tools & Calibration',
+        intervalDays: 365,
+        warningDays: 30,
+      },
+    };
+    const spec = specMap[kind];
 
     const lastActivityDate = addDays(expiryDate, -spec.intervalDays);
     const loggedTimestamp = `${lastActivityDate}T14:00:00.000Z`;
@@ -523,6 +567,8 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   addAirportPass(alice, 'BRS', 48, { hadUnpark: true });
   addComplianceItem(alice, 'mot', 11, 'Booked at local depot');
   addComplianceItem(alice, 'safety', 220);
+  addComplianceItem(alice, 'gsat', 340, 'CAA certificate on file');
+  addComplianceItem(alice, 'calibration', 19, 'Fluke multimeter & survey kit due next month');
 
   // Curated passes for Bob Singh (fse-bob) including Expired MOT & Parked 30d BFS pass
   const bob = FSE_ROSTER[1];
@@ -532,9 +578,21 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   addAirportPass(bob, 'BFS', -4, { notes: '30-day Belfast window elapsed' });
   addComplianceItem(bob, 'mot', -5, 'MOT overdue — van off road until retest');
   addComplianceItem(bob, 'firstaid', 55);
+  addComplianceItem(bob, 'clearance', 75, 'CTC renewal paperwork submitted');
+  addComplianceItem(bob, 'pat', 14, 'Power tools and van chargers');
 
   // Deterministic realistic distribution across the remaining 28 FSEs
   const dayOffsets = [45, 32, 24, 18, 13, 10, 6, 4, 2, 1, 0, -3, -11, 52, 28, 16, 9, 5, 3, -6];
+  const extraKinds: ComplianceKind[] = [
+    'gsat',
+    'calibration',
+    'van-service',
+    'clearance',
+    'pat',
+    'asbestos',
+    'safety-kit',
+    'working-height',
+  ];
 
   for (let idx = 2; idx < FSE_ROSTER.length; idx++) {
     const fse = FSE_ROSTER[idx];
@@ -562,6 +620,11 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     } else {
       addComplianceItem(fse, 'firstaid', idx % 7 === 0 ? 15 : 180 + ((idx * 31) % 600));
     }
+
+    // Sample new domains (Security Clearance, Tools & Calibration, Fleet, Training)
+    const extraKind = extraKinds[idx % extraKinds.length];
+    const extraOffset = idx % 10 === 0 ? -4 : idx % 4 === 0 ? 18 : 65 + ((idx * 29) % 240);
+    addComplianceItem(fse, extraKind, extraOffset);
   }
 
   // Sort auditLog newest first
