@@ -1,5 +1,3 @@
-export type UserRole = 'FSE' | 'RRC';
-
 export type TimerCategory =
   | 'Airport Pass'
   | 'Airside Driving Permit'
@@ -39,19 +37,17 @@ export type ActivityActionType =
 export interface UserProfile {
   id: string;
   name: string;
-  role: UserRole;
   region: string;
   email: string;
 }
 
 export interface CreateUserInput {
   name: string;
-  role: UserRole;
-  region?: string;
+  region: string;
   email: string;
 }
 
-export type ActorContext = Pick<UserProfile, 'id' | 'name' | 'role'>;
+export type ActorContext = Pick<UserProfile, 'id' | 'name'>;
 
 export interface TimerTemplate {
   id: string;

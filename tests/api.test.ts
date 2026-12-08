@@ -52,7 +52,6 @@ describe('Express REST API', () => {
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         title: 'Cardiff (CWL) Airside Pass',
         category: 'Airport Pass',
@@ -72,7 +71,6 @@ describe('Express REST API', () => {
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         title: 'Cardiff (CWL) Duplicate',
         category: 'Airport Pass',
@@ -92,7 +90,6 @@ describe('Express REST API', () => {
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         title: 'Cardiff (CWL) Airside Driving Permit',
         category: 'Airside Driving Permit',
@@ -111,7 +108,6 @@ describe('Express REST API', () => {
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         title: 'Cardiff (CWL) Airside Van Pass',
         category: 'Airside Van Pass',
@@ -131,7 +127,6 @@ describe('Express REST API', () => {
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         title: 'Cardiff (CWL) Duplicate ADP',
         category: 'Airside Driving Permit',
@@ -160,7 +155,6 @@ describe('Express REST API', () => {
       .post(`/api/timers/${lhr.id}/visit`)
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({ activityDate: '2026-12-07', notes: 'T5 swipe' });
     expect(visitTodayRes.status).toBe(200);
     expect(visitTodayRes.body.lastActivityDate).toBe('2026-12-07');
@@ -171,7 +165,6 @@ describe('Express REST API', () => {
       .post(`/api/timers/${lhr.id}/visit`)
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({ activityDate: '2026-11-25', notes: 'Forgotten earlier swipe' });
     expect(backdateRes.status).toBe(200);
     expect(backdateRes.body.lastActivityDate).toBe('2026-12-07');
@@ -181,7 +174,6 @@ describe('Express REST API', () => {
       .post(`/api/timers/${manParked.id}/visit`)
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({ activityDate: '2026-12-07', isUnpark: false });
     expect(parkedFailRes.status).toBe(400);
     expect(parkedFailRes.body.error).toMatch(/Parked/i);
@@ -191,7 +183,6 @@ describe('Express REST API', () => {
       .post(`/api/timers/${manParked.id}/visit`)
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .set('x-actor-role', 'FSE')
       .send({
         activityDate: '2026-12-06',
         isUnpark: true,
@@ -202,7 +193,7 @@ describe('Express REST API', () => {
     expect(unparkRes.body.lastActivityDate).toBe('2026-12-06');
   });
 
-  it('allows FSE to renew an Expired MOT and attributes RRC edits in audit log', async () => {
+  it('allows FSE to renew an Expired MOT and attributes edits in audit log', async () => {
     const app = createApp(store);
 
     const bobTimers = store.getTimers({ engineerId: 'fse-bob' });
@@ -213,7 +204,6 @@ describe('Express REST API', () => {
       .post(`/api/timers/${expiredMot.id}/renew`)
       .set('x-actor-id', 'fse-bob')
       .set('x-actor-name', 'Bob Singh')
-      .set('x-actor-role', 'FSE')
       .send({
         newExpiryDate: '2027-12-07',
         completionDate: '2026-12-06',
@@ -223,23 +213,22 @@ describe('Express REST API', () => {
     expect(renewRes.body.status).toBe('Active');
     expect(renewRes.body.expiryDate).toBe('2027-12-07');
 
-    // RRC Carol edits Bob's BHX pass
+    // Bob edits his own BHX pass
     const bobBhx = bobTimers.find((t) => t.airportCode === 'BHX')!;
     const patchRes = await request(app)
       .patch(`/api/timers/${bobBhx.id}`)
-      .set('x-actor-id', 'rrc-carol')
-      .set('x-actor-name', 'Carol Davies')
-      .set('x-actor-role', 'RRC')
+      .set('x-actor-id', 'fse-bob')
+      .set('x-actor-name', 'Bob Singh')
       .send({ notes: 'Confirmed on call rota for BHX' });
     expect(patchRes.status).toBe(200);
-    expect(patchRes.body.updatedBy).toBe('Carol Davies');
+    expect(patchRes.body.updatedBy).toBe('Bob Singh');
 
     const auditRes = await request(app).get(`/api/audit?engineerId=fse-bob`);
     expect(auditRes.status).toBe(200);
     const entries = auditRes.body as ActivityLogEntry[];
 
-    const rrcUpdate = entries.find((e) => e.actionType === 'Updated' && e.trackerItemId === bobBhx.id);
-    expect(rrcUpdate?.loggedByName).toBe('Carol Davies');
+    const fseUpdate = entries.find((e) => e.actionType === 'Updated' && e.trackerItemId === bobBhx.id);
+    expect(fseUpdate?.loggedByName).toBe('Bob Singh');
 
     const renewalEntry = entries.find(
       (e) => e.actionType === 'Renewal' && e.trackerItemId === expiredMot.id
@@ -283,19 +272,19 @@ describe('Express REST API', () => {
     expect(badInterval.status).toBe(400);
   });
 
-  it('creates a new user via POST /api/users and rejects invalid role or duplicate email', async () => {
+  it('creates a new FSE user via POST /api/users and rejects missing region or duplicate email', async () => {
     const app = createApp(store);
 
     const created = await request(app).post('/api/users').send({
       name: 'Alex Taylor',
-      role: 'FSE',
       region: 'South East',
       email: 'alex.taylor@example.test',
     });
     expect(created.status).toBe(201);
     expect(created.body.id).toMatch(/^fse-alex-taylor/);
     expect(created.body.name).toBe('Alex Taylor');
-    expect(created.body.role).toBe('FSE');
+    expect(created.body.region).toBe('South East');
+    expect('role' in created.body).toBe(false);
 
     const list = await request(app).get('/api/users');
     expect(list.body.some((u: { email: string }) => u.email === 'alex.taylor@example.test')).toBe(
@@ -304,35 +293,16 @@ describe('Express REST API', () => {
 
     const dup = await request(app).post('/api/users').send({
       name: 'Alex Duplicate',
-      role: 'FSE',
       region: 'South East',
       email: 'ALEX.TAYLOR@example.test',
     });
     expect(dup.status).toBe(400);
 
-    const badRole = await request(app).post('/api/users').send({
-      name: 'Bad Role',
-      role: 'Admin',
-      region: 'North',
-      email: 'bad@example.test',
-    });
-    expect(badRole.status).toBe(400);
-
-    const fseNoRegion = await request(app).post('/api/users').send({
+    const noRegion = await request(app).post('/api/users').send({
       name: 'No Region FSE',
-      role: 'FSE',
       email: 'noregion@example.test',
     });
-    expect(fseNoRegion.status).toBe(400);
-
-    const rrcCreated = await request(app).post('/api/users').send({
-      name: 'Sam Coordinator',
-      role: 'RRC',
-      email: 'sam.rrc@example.test',
-    });
-    expect(rrcCreated.status).toBe(201);
-    expect(rrcCreated.body.id).toMatch(/^rrc-sam-coordinator/);
-    expect(rrcCreated.body.region).toBe('');
+    expect(noRegion.status).toBe(400);
   });
 
   it('deletes a user via DELETE /api/users/:id, archives their timers, and returns 404 for unknown user', async () => {
@@ -343,9 +313,8 @@ describe('Express REST API', () => {
 
     const del = await request(app)
       .delete('/api/users/fse-bob')
-      .set('x-actor-id', 'rrc-carol')
-      .set('x-actor-name', 'Carol Davies')
-      .set('x-actor-role', 'RRC');
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter');
     expect(del.status).toBe(200);
     expect(del.body.ok).toBe(true);
     expect(del.body.archivedTimers).toBe(beforeTimers.body.length);
@@ -356,8 +325,8 @@ describe('Express REST API', () => {
     const afterTimers = await request(app).get('/api/timers?engineerId=fse-bob');
     expect(afterTimers.body).toHaveLength(0);
 
-    const delRrc = await request(app).delete('/api/users/rrc-dave');
-    expect(delRrc.status).toBe(200);
+    const delOther = await request(app).delete('/api/users/fse-03');
+    expect(delOther.status).toBe(200);
 
     const missing = await request(app).delete('/api/users/does-not-exist');
     expect(missing.status).toBe(404);

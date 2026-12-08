@@ -99,7 +99,17 @@ export class JsonStore {
   private loadOrSeed(): StoreData {
     if (fs.existsSync(this.filePath)) {
       const raw = fs.readFileSync(this.filePath, 'utf8');
-      return JSON.parse(raw) as StoreData;
+      const parsed = JSON.parse(raw) as StoreData;
+      const legacyUsers = parsed.users as Array<UserProfile & { role?: string }>;
+      parsed.users = legacyUsers
+        .filter((u) => u.role !== 'RRC')
+        .map((u) => ({
+          id: u.id,
+          name: u.name,
+          region: u.region ?? '',
+          email: u.email,
+        }));
+      return parsed;
     }
     const seeded = buildSeedStore(this.today());
     this.persist(seeded);
@@ -172,17 +182,12 @@ export class JsonStore {
   createUser(input: CreateUserInput): UserProfile {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
-    const role = input.role;
-    const region =
-      role === 'RRC' ? '' : typeof input.region === 'string' ? input.region.trim() : '';
+    const region = typeof input.region === 'string' ? input.region.trim() : '';
 
     if (!name) {
       throw new DomainValidationError('Name is required.');
     }
-    if (role !== 'FSE' && role !== 'RRC') {
-      throw new DomainValidationError('Role must be FSE or RRC.');
-    }
-    if (role === 'FSE' && !region) {
+    if (!region) {
       throw new DomainValidationError('Region is required.');
     }
     if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -192,19 +197,18 @@ export class JsonStore {
       throw new DomainValidationError(`A user with email "${email}" already exists.`);
     }
 
-    const prefix = role === 'RRC' ? 'rrc' : 'fse';
     const slug =
       name
         .toLowerCase()
         .replace(/[^a-z0-9]+/g, '-')
         .replace(/^-+|-+$/g, '') || 'user';
-    let id = `${prefix}-${slug}`;
+    let id = `fse-${slug}`;
     let suffix = 2;
     while (this.data.users.some((u) => u.id === id)) {
-      id = `${prefix}-${slug}-${suffix++}`;
+      id = `fse-${slug}-${suffix++}`;
     }
 
-    const user: UserProfile = { id, name, role, region, email };
+    const user: UserProfile = { id, name, region, email };
     this.data.users.push(user);
     this.persist(this.data);
     return user;
@@ -239,7 +243,7 @@ export class JsonStore {
           actor,
           previousExpiryDate: item.expiryDate,
           newExpiryDate: item.expiryDate,
-          notes: `Archived because user ${removed.name} (${removed.role}) was deleted.`,
+          notes: `Archived because user ${removed.name} was deleted.`,
         });
       }
     }

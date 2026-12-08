@@ -62,7 +62,6 @@ function actorHeaders(actor?: ActorContext): Record<string, string> {
   return {
     'x-actor-id': actor.id,
     'x-actor-name': actor.name,
-    'x-actor-role': actor.role,
   };
 }
 

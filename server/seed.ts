@@ -73,30 +73,13 @@ const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string 
   { id: 'fse-30', name: 'Declan Byrne', region: 'Northern Ireland', reg: 'TT23 FSE' },
 ];
 
-const RRC_ROSTER: Array<{ id: string; name: string }> = [
-  { id: 'rrc-carol', name: 'Carol Davies' },
-  { id: 'rrc-dave', name: 'Dave Evans' },
-  { id: 'rrc-elena', name: 'Elena Brooks' },
-  { id: 'rrc-farid', name: 'Farid Patel' },
-];
-
 export function buildSeedStore(today: string = todayIso()): StoreData {
-  const users: UserProfile[] = [
-    ...RRC_ROSTER.map((r) => ({
-      id: r.id,
-      name: r.name,
-      email: `${r.id}@example.test`,
-      role: 'RRC' as const,
-      region: '',
-    })),
-    ...FSE_ROSTER.map((f) => ({
-      id: f.id,
-      name: f.name,
-      email: `${f.id}@example.test`,
-      role: 'FSE' as const,
-      region: f.region,
-    })),
-  ];
+  const users: UserProfile[] = FSE_ROSTER.map((f) => ({
+    id: f.id,
+    name: f.name,
+    email: `${f.id}@example.test`,
+    region: f.region,
+  }));
 
   const templates: TimerTemplate[] = [
     ...AIRPORTS.map((a) => ({
@@ -241,8 +224,8 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
         actionType: 'Visit',
         activityDate: lastActivityDate,
         loggedTimestamp,
-        loggedById: options?.backdatedByDays ? 'rrc-carol' : fse.id,
-        loggedByName: options?.backdatedByDays ? 'Carol Davies' : fse.name,
+        loggedById: fse.id,
+        loggedByName: fse.name,
         previousExpiryDate: prevExpiry,
         newExpiryDate: expiryDate,
         notes: options?.backdatedByDays

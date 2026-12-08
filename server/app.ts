@@ -8,7 +8,6 @@ import type {
   ActorContext,
   TimerCategory,
   TimerFilter,
-  UserRole,
 } from '../src/types/tracker';
 import { JsonStore, NotFoundError } from './store';
 
@@ -19,13 +18,11 @@ export interface CreateAppOptions {
 function extractActor(req: Request, store: JsonStore): ActorContext {
   const headerId = req.header('x-actor-id');
   const headerName = req.header('x-actor-name');
-  const headerRole = req.header('x-actor-role') as UserRole | undefined;
 
   if (headerId && headerName) {
     return {
       id: headerId,
       name: headerName,
-      role: headerRole === 'RRC' ? 'RRC' : 'FSE',
     };
   }
 
@@ -34,7 +31,6 @@ function extractActor(req: Request, store: JsonStore): ActorContext {
     return {
       id: bodyActor.id,
       name: bodyActor.name,
-      role: bodyActor.role === 'RRC' ? 'RRC' : 'FSE',
     };
   }
 
@@ -42,7 +38,6 @@ function extractActor(req: Request, store: JsonStore): ActorContext {
   return {
     id: fallback?.id ?? 'system',
     name: fallback?.name ?? 'System User',
-    role: fallback?.role ?? 'FSE',
   };
 }
 

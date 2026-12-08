@@ -7,7 +7,7 @@ import { JsonStore } from '../server/store';
 import { DomainValidationError } from '../src/domain/statusEngine';
 import type { ActorContext, UrgencyTier } from '../src/types/tracker';
 
-const aliceActor: ActorContext = { id: 'fse-alice', name: 'Alice Carter', role: 'FSE' };
+const aliceActor: ActorContext = { id: 'fse-alice', name: 'Alice Carter' };
 const fixedNow = () => new Date('2026-12-07T12:00:00.000Z');
 
 describe('JsonStore & dynamic seed', () => {
@@ -23,14 +23,15 @@ describe('JsonStore & dynamic seed', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('auto-seeds when store.json does not exist with 30 FSEs, 4 RRC, 23 templates, and all 6 urgency tiers', () => {
+  it('auto-seeds when store.json does not exist with 30 FSEs, 23 templates, and all 6 urgency tiers', () => {
     expect(fs.existsSync(storePath)).toBe(false);
     const store = new JsonStore(storePath, fixedNow);
 
     expect(fs.existsSync(storePath)).toBe(true);
     const users = store.getUsers();
-    expect(users.filter((u) => u.role === 'FSE')).toHaveLength(30);
-    expect(users.filter((u) => u.role === 'RRC')).toHaveLength(4);
+    expect(users).toHaveLength(30);
+    expect(users.every((u) => u.id.startsWith('fse-'))).toBe(true);
+    expect('role' in users[0]).toBe(false);
 
     const templates = store.getTemplates();
     expect(templates).toHaveLength(23);
@@ -134,5 +135,40 @@ describe('JsonStore & dynamic seed', () => {
       .getAuditLog()
       .filter((e) => e.notes.startsWith('Parallel swipe #'));
     expect(recentAudits).toHaveLength(10);
+  });
+
+  it('migrates legacy store.json by stripping RRC users and role properties on load', () => {
+    const legacy = {
+      users: [
+        {
+          id: 'rrc-carol',
+          name: 'Carol Davies',
+          role: 'RRC',
+          region: '',
+          email: 'rrc-carol@example.test',
+        },
+        {
+          id: 'fse-alice',
+          name: 'Alice Carter',
+          role: 'FSE',
+          region: 'South East',
+          email: 'fse-alice@example.test',
+        },
+      ],
+      templates: [],
+      items: [],
+      auditLog: [],
+    };
+    fs.writeFileSync(storePath, JSON.stringify(legacy), 'utf8');
+
+    const store = new JsonStore(storePath, fixedNow);
+    expect(store.getUsers()).toEqual([
+      {
+        id: 'fse-alice',
+        name: 'Alice Carter',
+        region: 'South East',
+        email: 'fse-alice@example.test',
+      },
+    ]);
   });
 });
