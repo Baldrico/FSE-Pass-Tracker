@@ -296,9 +296,41 @@ export function TimerFormModal({
                       </option>
                     ))}
                 </optgroup>
-                <optgroup label="Compliance Timers (Fixed Expiry)">
+                <optgroup label="Airside Permits & Security Clearance">
                   {templates
-                    .filter((t) => t.category !== 'Airport Pass')
+                    .filter(
+                      (t) =>
+                        t.category === 'Airside Driving Permit' ||
+                        t.category === 'Airside Van Pass' ||
+                        t.category === 'Security Clearance'
+                    )
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="Vehicle & Fleet">
+                  {templates
+                    .filter((t) => t.category === 'Vehicle')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="Health, Safety & Training">
+                  {templates
+                    .filter((t) => t.category === 'Training')
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
+                      </option>
+                    ))}
+                </optgroup>
+                <optgroup label="Tools, Calibration & Van Kit">
+                  {templates
+                    .filter((t) => t.category === 'Tools & Calibration')
                     .map((t) => (
                       <option key={t.id} value={t.id}>
                         {t.name} ({t.defaultIntervalDays}d / {t.defaultWarningDays}d warn)
@@ -356,8 +388,10 @@ export function TimerFormModal({
                 <option value="Airport Pass">Airport Pass</option>
                 <option value="Airside Driving Permit">Airside Driving Permit (3-Year)</option>
                 <option value="Airside Van Pass">Airside Van Pass (1-Year)</option>
+                <option value="Security Clearance">Security Clearance</option>
                 <option value="Vehicle">Vehicle</option>
                 <option value="Training">Training</option>
+                <option value="Tools & Calibration">Tools &amp; Calibration</option>
                 <option value="Other">Other</option>
               </select>
             </div>

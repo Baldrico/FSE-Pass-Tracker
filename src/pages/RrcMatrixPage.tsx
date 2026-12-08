@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Grid3X3, List, Search } from 'lucide-react';
+import { getCategoryIcon } from '../components/CategoryIcon';
 import { StatusBadge } from '../components/StatusBadge';
 import type { SummaryPillStatus } from '../components/TopBar';
 import {
@@ -308,8 +309,10 @@ export function RrcMatrixPage({
             {viewMode === 'table' && (
               <>
                 <option value="All">All Categories</option>
-                <option value="Vehicle">Vehicle (MOT)</option>
+                <option value="Security Clearance">Security Clearance</option>
+                <option value="Vehicle">Vehicle &amp; Fleet</option>
                 <option value="Training">Training</option>
+                <option value="Tools & Calibration">Tools &amp; Calibration</option>
                 <option value="Other">Other</option>
               </>
             )}
@@ -373,13 +376,16 @@ export function RrcMatrixPage({
                     </td>
                   </tr>
                 ) : (
-                  filteredTimers.map((item) => (
+                  filteredTimers.map((item) => {
+                    const CategoryIcon = getCategoryIcon(item.category);
+                    return (
                     <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
                       <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
                         {item.engineerName}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
+                          <CategoryIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
                           <span className="font-medium text-ink">{item.title}</span>
                           {item.category === 'Airside Driving Permit' && (
                             <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
@@ -404,7 +410,8 @@ export function RrcMatrixPage({
                         {item.effectiveExpiryDate}
                       </td>
                     </tr>
-                  ))
+                    );
+                  })
                 )}
               </tbody>
             </table>

@@ -2,8 +2,10 @@ export type TimerCategory =
   | 'Airport Pass'
   | 'Airside Driving Permit'
   | 'Airside Van Pass'
+  | 'Security Clearance'
   | 'Vehicle'
   | 'Training'
+  | 'Tools & Calibration'
   | 'Other';
 
 export const AIRSIDE_CATEGORIES: readonly TimerCategory[] = [

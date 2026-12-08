@@ -27,7 +27,7 @@ import {
   type UpdateTimerInput,
   type UserProfile,
 } from '../src/types/tracker';
-import { buildSeedStore, type StoreData } from './seed';
+import { buildDefaultTemplates, buildSeedStore, type StoreData } from './seed';
 
 export class NotFoundError extends Error {
   constructor(message: string) {
@@ -40,8 +40,10 @@ const VALID_CATEGORIES = new Set([
   'Airport Pass',
   'Airside Driving Permit',
   'Airside Van Pass',
+  'Security Clearance',
   'Vehicle',
   'Training',
+  'Tools & Calibration',
   'Other',
 ]);
 const VALID_MODES = new Set(['Inactivity', 'FixedExpiry']);
@@ -49,7 +51,7 @@ const VALID_MODES = new Set(['Inactivity', 'FixedExpiry']);
 function assertValidCategory(category: unknown): void {
   if (typeof category !== 'string' || !VALID_CATEGORIES.has(category)) {
     throw new DomainValidationError(
-      `Invalid category: "${String(category)}". Must be one of Airport Pass, Vehicle, Training, Other.`
+      `Invalid category: "${String(category)}". Must be one of ${Array.from(VALID_CATEGORIES).join(', ')}.`
     );
   }
 }
@@ -109,6 +111,12 @@ export class JsonStore {
           region: u.region ?? '',
           email: u.email,
         }));
+      const existingTemplateIds = new Set(parsed.templates.map((t) => t.id));
+      for (const tpl of buildDefaultTemplates()) {
+        if (!existingTemplateIds.has(tpl.id)) {
+          parsed.templates.push(tpl);
+        }
+      }
       return parsed;
     }
     const seeded = buildSeedStore(this.today());

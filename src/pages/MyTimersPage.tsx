@@ -2,16 +2,13 @@ import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarCheck,
-  Car,
   Clock,
-  GraduationCap,
   Pencil,
   Plus,
   RefreshCw,
-  Truck,
   UserCheck,
-  Wrench,
 } from 'lucide-react';
+import { getCategoryIcon } from '../components/CategoryIcon';
 import { StatusBadge, TIER_BAR_CLASSES } from '../components/StatusBadge';
 import {
   isAirsideCategory,
@@ -57,14 +54,7 @@ const btnDanger = `${btnBase} bg-danger font-semibold text-danger-fg hover:bg-da
 const btnGhost = `${btnBase} border border-line-strong bg-surface font-medium text-ink hover:bg-sunken`;
 
 function CodeTile({ item }: { item: TrackerItemWithStatus }) {
-  const Icon =
-    item.category === 'Airside Driving Permit'
-      ? Car
-      : item.category === 'Airside Van Pass' || item.category === 'Vehicle'
-        ? Truck
-        : item.category === 'Training'
-          ? GraduationCap
-          : Wrench;
+  const Icon = getCategoryIcon(item.category);
   return (
     <div
       className="flex h-11 w-14 shrink-0 flex-col items-center justify-center rounded-lg bg-sunken font-mono text-sm font-bold text-ink"
