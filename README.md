@@ -1,25 +1,49 @@
 # FSE Pass Tracker (POC & SharePoint Blueprint)
 
-A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Call Schedulers (**RRC**) to track airside airport pass inactivity windows, Airside Driving Permits (ADP), Airside Van Passes, and recurring compliance timers (Van MOT, Airside Safety Training, First Aid), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
+A mobile- and desktop-friendly Proof-of-Concept web application for Field Service Engineers (**FSE**) and Resource & Routing Coordinators (**RRC**) to track airside airport pass inactivity windows, Airside Driving Permits (ADP), Airside Van Passes, and recurring compliance timers (Van MOT, Airside Safety Training, First Aid), architected for 1:1 porting to **Microsoft SharePoint Online** (SPFx React or SharePoint Lists + Power Apps).
 
 ---
 
-## Key Features
+## How It Works
 
-- **Zero-Friction Read-Only RRC View & FSE-Only Profiles:** Only Field Service Engineers have user profiles (no RRC user accounts or roles). Opening the app with no saved FSE lands straight on the read-only **RRC Matrix** with no blocking prompt. FSEs select their name from the top-bar **Active User** dropdown (or when clicking **FSE Timers**) to add/edit timers, log visits, and record `Activity Log` attribution.
-- **Exact 6-Tier Visual Countdown System:**
-  - `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
-  - `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
-  - `6–12` days: **Orange** (`Soon`)
-  - `1–5` days: **Red** (`Urgent`)
-  - `0` days (expiry / park day): **Dark Red Pulsing** (`PARKS TODAY` / `EXPIRES TODAY` — still swipeable)
-  - `< 0` days: **Dark Red Pulsing** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
-- **Automatic Light & Dark Mode:** Follows the OS/browser `prefers-color-scheme` automatically (no manual theme toggle required).
-- **Parked Pass Unpark Guard:** `Parked` airport passes replace one-tap `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and the pass was swiped airside on that date (rejecting stale dates where `visitDate + intervalDays < today`).
-- **Read-Only RRC Dispatch Matrix:** Priority summary cards plus filters for Airport, Category (defaults to `Airside All`), Status (`All`, `Expiring Soon`, `Due Today`, `Overdue`, `Active`), and Engineer search, with a toggle between **Dispatch Table** and **Airport × FSE Grid** (`30 FSEs × 10 UK Airports`). Clicking top-bar status summary pills jumps straight to the filtered Dispatch Table.
-- **FSE User Management:** Add or delete FSE profiles (Name, Region, Email) via the **Users** modal; deleting an FSE archives their active timers while preserving Activity Log history.
-- **Immutable Activity Log:** Records `activityDate` vs. `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transition, and notes.
-- **SharePoint-Ready Data Boundary:** Zero direct `fetch()` calls in React components—every read/write flows through `IDataService` (`src/services/DataService.ts`) using flat scalar SharePoint-compatible columns and shared pure UTC date math (`src/domain/statusEngine.ts`). See [`docs/SHAREPOINT-PORTING-MAP.md`](docs/SHAREPOINT-PORTING-MAP.md).
+- **Read-Only RRC Matrix by Default:** Opening the app with no saved FSE lands directly on the read-only **RRC Matrix** with no login wall or blocking user picker. Coordinators can immediately view priority cards, filter by Airport, Category (defaults to `Airside All`), Status (`All`, `Expiring Soon`, `Due Today`, `Overdue`, `Active`), or Engineer search, and switch between the **Dispatch Table** and the **Airport × FSE Grid** (`30 FSEs × 18 UK Airports`). Clicking the top-bar status pills (`Expiring Soon`, `Due Today`, `Parked / Expired`) jumps straight to the filtered Dispatch Table.
+- **FSE-Only User Profiles:** Only Field Service Engineers have user profiles (`name`, `region`, `email`) — there are no RRC user accounts or roles. FSEs pick their name from the top-bar **Active User** dropdown or when clicking **FSE Timers** (which opens a searchable, dismissible FSE picker). Selection persists in `localStorage` (`fse-active-user`), and clicking the top-left **FSE Pass Tracker** header resets the session back to the read-only RRC Matrix.
+- **FSE Timers (Self-Service):** Once an FSE is selected, **FSE Timers** displays their airport passes and compliance timers with:
+  - **Two-Tap `Log Visit Today`:** Requires a second tap (`Confirm for <Engineer>`) to prevent accidental swipes.
+  - **Backdate Visit:** Record a recent airside swipe with audit tracking of `activityDate` vs. `loggedTimestamp`.
+  - **Parked Pass Unpark Guard:** `Parked` airport passes replace `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and rejecting stale dates where `visitDate + intervalDays < today`.
+  - **Renew, Add, Edit & Archive:** Manage fixed-expiry compliance timers and airside permits, with reassignment warnings if changing a timer's owner.
+- **FSE User Management:** Add or delete FSE profiles via the top-bar **Users** modal. Deleting an FSE archives their active timers while preserving Activity Log history.
+- **Immutable Activity Log:** Records every creation, visit, unpark, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
+
+---
+
+## Tracked Timer Types & 6-Tier Urgency System
+
+### Timer Categories
+- **Airport Pass (`Inactivity`):** Resets on airside swipe (e.g. 30 / 60 / 90-day inactivity windows across 18 UK airports, default 21-day warning).
+- **Airside Driving Permit (`FixedExpiry`):** 3-year permit per airport (`ADP` tag).
+- **Airside Van Pass (`FixedExpiry`):** 1-year pass per airport (`Van` tag).
+- **Compliance (`FixedExpiry`):** Van MOT, Airside Safety Training, First Aid, and custom timers.
+
+### 6-Tier Visual Countdown
+- `> warningDays` (default `21` days for airport passes): **Green** (`Active`)
+- `13–21` days (`<= warningDays`): **Yellow** (`Warning`)
+- `6–12` days: **Orange** (`Soon`)
+- `1–5` days: **Red** (`Urgent`)
+- `0` days (expiry / park day): **Dark Red Pulsing** (`PARKS TODAY` / `EXPIRES TODAY` — still swipeable)
+- `< 0` days: **Dark Red Pulsing** — **Parked** (`Inactivity`) or **Expired** (`FixedExpiry`)
+
+### Appearance
+- **Automatic Light & Dark Mode:** Follows the OS/browser `prefers-color-scheme` automatically (no manual theme toggle).
+
+---
+
+## Architecture & SharePoint Readiness
+
+- **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons.
+- **Backend:** Express 4 REST API backed by a local JSON store (`server/data/store.json`) with automatic legacy migration on load.
+- **SharePoint-Ready Data Boundary:** Zero direct `fetch()` calls in React components — every read/write flows through `IDataService` (`src/services/DataService.ts`) using flat scalar SharePoint-compatible columns and shared pure UTC date math (`src/domain/statusEngine.ts`). See [`docs/SHAREPOINT-PORTING-MAP.md`](docs/SHAREPOINT-PORTING-MAP.md).
 
 ---
 
@@ -42,13 +66,13 @@ npm run dev
 | `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, Express API, React UI smoke tests) |
 | `npm run build` | TypeScript strict check (`tsc --noEmit`) + Vite production build (`dist/`) |
 | `npm start` | Start production Express server serving both `/api/*` and built `dist/` on `:3001` |
-| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 10 UK airports) |
+| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 18 UK airports) |
 
 ---
 
-## Optional Containerized LAN Demo (Docker)
+## Containerized LAN Demo (Docker)
 
-Runs as a single self-contained container mapped to host port **`8082`** (`8082 -> 3001`), isolated from production homelab stacks:
+Runs as a single self-contained container mapped to host port **`8082`** (`8082 -> 3001`), with persistent store data mounted at `./server/data`:
 
 ```bash
 docker compose up -d --build
