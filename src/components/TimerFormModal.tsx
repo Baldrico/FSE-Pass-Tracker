@@ -1,5 +1,6 @@
-import { useState, type FormEvent } from 'react';
-import { AlertTriangle, PlusCircle, Trash2, UserCheck, X } from 'lucide-react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AlertTriangle, Check, ChevronDown, PlusCircle, Trash2, UserCheck, X } from 'lucide-react';
+import { CATEGORY_OPTIONS, getCategoryIcon } from './CategoryIcon';
 import { addDays, todayIso } from '../domain/statusEngine';
 import {
   isAirsideCategory,
@@ -76,8 +77,28 @@ export function TimerFormModal({
   );
   const [issueDate, setIssueDate] = useState(today);
   const [notes, setNotes] = useState(existingItem?.notes ?? '');
+  const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
+  const categoryMenuRef = useRef<HTMLDivElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!categoryMenuOpen) return;
+    const handleOutsideClick = (event: MouseEvent) => {
+      if (categoryMenuRef.current && !categoryMenuRef.current.contains(event.target as Node)) {
+        setCategoryMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setCategoryMenuOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleOutsideClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [categoryMenuOpen]);
 
   const buildDefaultAirsideTitle = (cat: TimerCategory, code: string, name: string): string => {
     if (!code) {
@@ -375,25 +396,82 @@ export function TimerFormModal({
               </select>
             </div>
 
-            <div>
-              <label htmlFor="timer-category" className="block text-sm font-medium text-slate-700">
+            <div ref={categoryMenuRef} className="relative">
+              <label
+                id="timer-category-label"
+                htmlFor="timer-category"
+                className="block text-sm font-medium text-slate-700"
+              >
                 Category
               </label>
-              <select
-                id="timer-category"
-                value={category}
-                onChange={(e) => handleCategoryChange(e.target.value as TimerCategory)}
-                className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
-              >
-                <option value="Airport Pass">Airport Pass</option>
-                <option value="Airside Driving Permit">Airside Driving Permit (3-Year)</option>
-                <option value="Airside Van Pass">Airside Van Pass (1-Year)</option>
-                <option value="Security Clearance">Security Clearance</option>
-                <option value="Vehicle">Vehicle</option>
-                <option value="Training">Training</option>
-                <option value="Tools & Calibration">Tools &amp; Calibration</option>
-                <option value="Other">Other</option>
-              </select>
+              {(() => {
+                const SelectedIcon = getCategoryIcon(category);
+                const selectedOption =
+                  CATEGORY_OPTIONS.find((opt) => opt.value === category) ?? CATEGORY_OPTIONS[0];
+                return (
+                  <button
+                    id="timer-category"
+                    type="button"
+                    aria-haspopup="listbox"
+                    aria-expanded={categoryMenuOpen}
+                    aria-labelledby="timer-category-label timer-category"
+                    onClick={() => setCategoryMenuOpen((open) => !open)}
+                    className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <SelectedIcon className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />
+                      <span className="truncate">{selectedOption.label}</span>
+                    </span>
+                    <ChevronDown
+                      className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                        categoryMenuOpen ? 'rotate-180' : ''
+                      }`}
+                      aria-hidden="true"
+                    />
+                  </button>
+                );
+              })()}
+              {categoryMenuOpen && (
+                <ul
+                  role="listbox"
+                  aria-labelledby="timer-category-label"
+                  className="absolute right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                >
+                  {CATEGORY_OPTIONS.map((opt) => {
+                    const OptionIcon = getCategoryIcon(opt.value);
+                    const isSelected = opt.value === category;
+                    return (
+                      <li key={opt.value} role="option" aria-selected={isSelected}>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            handleCategoryChange(opt.value);
+                            setCategoryMenuOpen(false);
+                          }}
+                          className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
+                            isSelected
+                              ? 'bg-emerald-50 font-semibold text-emerald-900'
+                              : 'text-slate-700 hover:bg-slate-100'
+                          }`}
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <OptionIcon
+                              className={`h-4 w-4 shrink-0 ${
+                                isSelected ? 'text-emerald-700' : 'text-slate-500'
+                              }`}
+                              aria-hidden="true"
+                            />
+                            <span className="truncate">{opt.label}</span>
+                          </span>
+                          {isSelected && (
+                            <Check className="h-4 w-4 shrink-0 text-emerald-700" aria-hidden="true" />
+                          )}
+                        </button>
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
             </div>
 
             {isAirsideCategory(category) && (
