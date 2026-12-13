@@ -177,3 +177,48 @@ export interface RenewTimerInput {
   completionDate?: string;
   notes?: string;
 }
+
+export const LOCATION_KINDS = ['Airport', 'Depot', 'Office', 'Other'] as const;
+
+export type LocationKind = (typeof LOCATION_KINDS)[number];
+
+/** A managed location (airport or other site). Airside passes may only use an active Airport location. */
+export interface SiteLocation {
+  id: string;
+  /** 3–4 letter code, uppercase. Immutable after creation. */
+  code: string;
+  name: string;
+  region: string;
+  kind: LocationKind;
+  isArchived: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface SiteLocationSummary extends SiteLocation {
+  /** Number of timers (including archived ones) that reference this code. */
+  passCount: number;
+}
+
+export interface CreateLocationInput {
+  code: string;
+  name: string;
+  region: string;
+  kind: LocationKind;
+}
+
+export interface UpdateLocationInput {
+  name?: string;
+  region?: string;
+  kind?: LocationKind;
+  isArchived?: boolean;
+}
+
+export interface LocationLogEntry {
+  id: string;
+  action: 'Created' | 'Updated' | 'Archived' | 'Restored' | 'Removed';
+  code: string;
+  notes: string;
+  actorName: string;
+  timestamp: string;
+}

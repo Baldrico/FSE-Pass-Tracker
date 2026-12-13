@@ -7,12 +7,16 @@ import type {
   ActorContext,
   AuditFilter,
   CreateTimerInput,
+  CreateLocationInput,
   CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
   UndoVisitInput,
   TimerFilter,
+  SiteLocation,
+  SiteLocationSummary,
   TimerTemplate,
+  UpdateLocationInput,
   TrackerItemWithStatus,
   UpdateTimerInput,
   UserProfile,
@@ -33,6 +37,10 @@ export interface IDataService {
   createUser(input: CreateUserInput): Promise<UserProfile>;
   deleteUser(id: string, actor: ActorContext): Promise<{ ok: boolean; archivedTimers: number }>;
   getTemplates(): Promise<TimerTemplate[]>;
+  getLocations(includeArchived?: boolean): Promise<SiteLocationSummary[]>;
+  createLocation(input: CreateLocationInput, actor: ActorContext): Promise<SiteLocation>;
+  updateLocation(id: string, input: UpdateLocationInput, actor: ActorContext): Promise<SiteLocation>;
+  deleteLocation(id: string, actor: ActorContext): Promise<{ ok: true }>;
   getTimers(filters?: TimerFilter): Promise<TrackerItemWithStatus[]>;
   createTimer(input: CreateTimerInput, actor: ActorContext): Promise<TrackerItemWithStatus>;
   updateTimer(
@@ -130,6 +138,30 @@ export class ApiDataService implements IDataService {
 
   getTemplates(): Promise<TimerTemplate[]> {
     return this.request<TimerTemplate[]>('/templates');
+  }
+
+  getLocations(includeArchived = false): Promise<SiteLocationSummary[]> {
+    return this.request<SiteLocationSummary[]>(`/locations${includeArchived ? '?includeArchived=true' : ''}`);
+  }
+
+  createLocation(input: CreateLocationInput, actor: ActorContext): Promise<SiteLocation> {
+    return this.request<SiteLocation>(
+      '/locations',
+      { method: 'POST', body: JSON.stringify(input) },
+      actor
+    );
+  }
+
+  updateLocation(id: string, input: UpdateLocationInput, actor: ActorContext): Promise<SiteLocation> {
+    return this.request<SiteLocation>(
+      `/locations/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      actor
+    );
+  }
+
+  deleteLocation(id: string, actor: ActorContext): Promise<{ ok: true }> {
+    return this.request<{ ok: true }>(`/locations/${encodeURIComponent(id)}`, { method: 'DELETE' }, actor);
   }
 
   getTimers(filters?: TimerFilter): Promise<TrackerItemWithStatus[]> {

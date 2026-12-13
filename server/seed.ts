@@ -5,6 +5,8 @@
 import { addDays, todayIso } from '../src/domain/statusEngine';
 import type {
   ActivityLogEntry,
+  LocationLogEntry,
+  SiteLocation,
   TimerTemplate,
   TrackerItem,
   UserProfile,
@@ -15,6 +17,8 @@ export interface StoreData {
   templates: TimerTemplate[];
   items: TrackerItem[];
   auditLog: ActivityLogEntry[];
+  locations: SiteLocation[];
+  locationLog: LocationLogEntry[];
 }
 
 const AIRPORTS: Array<{
@@ -74,6 +78,23 @@ const NORTH_AIRPORT_CODES = ['MAN', 'LBA', 'LPL', 'EDI', 'GLA', 'PIK', 'BFS'];
 const SOUTH_AIRPORT_CODES = ['LGW', 'STN', 'LTN', 'LCY', 'BRS', 'BHX', 'CWL', 'NWI'];
 /** South FSEs without a Heathrow pass or van permit (the rest of the South hold both). */
 const SOUTH_WITHOUT_LHR = new Set(['fse-17', 'fse-18']);
+
+/**
+ * Locations seeded from the built-in airport list. Admins can add and archive locations
+ * later; this list is only the starting point (and the source for migrating older stores).
+ */
+export function buildDefaultLocations(updatedAt: string = new Date().toISOString()): SiteLocation[] {
+  return AIRPORTS.map((a) => ({
+    id: `loc-${a.code.toLowerCase()}`,
+    code: a.code,
+    name: a.name,
+    region: NORTH_AIRPORT_CODES.includes(a.code) ? 'North' : 'South',
+    kind: 'Airport' as const,
+    isArchived: false,
+    updatedAt,
+    updatedBy: 'System',
+  }));
+}
 
 export function buildDefaultTemplates(): TimerTemplate[] {
   return [
@@ -357,6 +378,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   }));
 
   const templates: TimerTemplate[] = buildDefaultTemplates();
+  const locations: SiteLocation[] = buildDefaultLocations(`${today}T00:00:00.000Z`);
 
   const items: TrackerItem[] = [];
   const auditLog: ActivityLogEntry[] = [];
@@ -736,7 +758,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   // Sort auditLog newest first
   auditLog.sort((a, b) => b.loggedTimestamp.localeCompare(a.loggedTimestamp));
 
-  return { users, templates, items, auditLog };
+  return { users, templates, items, auditLog, locations, locationLog: [] };
 }
 
 // CLI execution: `tsx server/seed.ts --reset`

@@ -16,6 +16,7 @@ import type { IDataService } from '../src/services/DataService';
 import type {
   ActorContext,
   AuditFilter,
+  CreateLocationInput,
   CreateTimerInput,
   CreateUserInput,
   LogVisitInput,
@@ -23,6 +24,7 @@ import type {
   TimerFilter,
   TrackerItem,
   UndoVisitInput,
+  UpdateLocationInput,
   UpdateTimerInput,
   UserProfile,
 } from '../src/types/tracker';
@@ -59,6 +61,37 @@ function createInMemoryDataService(): IDataService {
       return { ok: true, archivedTimers };
     },
     getTemplates: async () => [...data.templates],
+    getLocations: async (includeArchived = false) =>
+      data.locations
+        .filter((l) => includeArchived || !l.isArchived)
+        .map((l) => ({
+          ...l,
+          passCount: data.items.filter((i) => i.airportCode === l.code).length,
+        })),
+    createLocation: async (input: CreateLocationInput) => {
+      const loc = {
+        id: `loc-${input.code.toLowerCase()}`,
+        code: input.code.toUpperCase(),
+        name: input.name,
+        region: input.region,
+        kind: input.kind,
+        isArchived: false,
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'Test',
+      };
+      data.locations.push(loc);
+      return loc;
+    },
+    updateLocation: async (id: string, input: UpdateLocationInput) => {
+      const loc = data.locations.find((l) => l.id === id)!;
+      Object.assign(loc, input);
+      return loc;
+    },
+    deleteLocation: async (id: string) => {
+      const idx = data.locations.findIndex((l) => l.id === id);
+      if (idx !== -1) data.locations.splice(idx, 1);
+      return { ok: true as const };
+    },
     getTimers: async (filters: TimerFilter = {}) =>
       data.items
         .filter((item) => (filters.includeArchived ? true : !item.isArchived))
@@ -500,6 +533,25 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const aliceRow = within(grid).getByText('Alice Carter').closest('tr')!;
     expect(within(aliceRow).queryAllByRole('button')).toHaveLength(0);
     expect(within(aliceRow).getByText(/20d/i)).toBeInTheDocument();
+  });
+
+  it('adds a location from the Locations modal and blocks removing one that has passes', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /Manage Locations/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Locations/i });
+    await user.type(within(dialog).getByLabelText(/^Code$/i), 'tst');
+    await user.type(within(dialog).getByLabelText(/^Name$/i), 'Test Field');
+    await user.click(within(dialog).getByRole('button', { name: /Add location/i }));
+
+    const newRow = (await within(dialog).findByText('TST')).closest('tr')!;
+    expect(within(newRow).getByText('Test Field')).toBeInTheDocument();
+    expect(within(newRow).getByRole('button', { name: /Remove/i })).not.toBeDisabled();
+
+    const lhrRow = within(dialog).getByText('LHR').closest('tr')!;
+    expect(within(lhrRow).getByRole('button', { name: /Remove/i })).toBeDisabled();
   });
 
   it('allows adding and deleting FSE users via the Users modal without role controls', async () => {

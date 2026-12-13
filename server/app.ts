@@ -76,6 +76,23 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.getTemplates());
   });
 
+  app.get('/api/locations', (req: Request, res: Response) => {
+    const includeArchived = req.query.includeArchived === 'true';
+    res.json(store.getLocations({ includeArchived }));
+  });
+
+  app.post('/api/locations', (req: Request, res: Response) => {
+    res.status(201).json(store.createLocation(req.body, extractActor(req, store)));
+  });
+
+  app.patch('/api/locations/:id', (req: Request, res: Response) => {
+    res.json(store.updateLocation(req.params.id, req.body, extractActor(req, store)));
+  });
+
+  app.delete('/api/locations/:id', (req: Request, res: Response) => {
+    res.json(store.deleteLocation(req.params.id, extractActor(req, store)));
+  });
+
   app.get('/api/timers', (req: Request, res: Response) => {
     const filters: TimerFilter = {
       engineerId: queryString(req.query.engineerId),

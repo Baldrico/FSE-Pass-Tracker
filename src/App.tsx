@@ -3,6 +3,7 @@
  * top-level navigation between FSE Timers / RRC Matrix / Activity Log, and modal orchestration.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ManageLocationsModal } from './components/ManageLocationsModal';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
@@ -17,12 +18,15 @@ import { apiDataService, DataServiceError, type IDataService } from './services/
 import type {
   ActivityLogEntry,
   ActorContext,
+  CreateLocationInput,
   CreateTimerInput,
   CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
+  SiteLocationSummary,
   TimerTemplate,
   TrackerItemWithStatus,
+  UpdateLocationInput,
   UpdateTimerInput,
   UserProfile,
 } from './types/tracker';
@@ -75,6 +79,7 @@ function clearSavedUserId(): void {
 export function App({ dataService = apiDataService }: AppProps) {
   const [users, setUsers] = useState<UserProfile[]>([]);
   const [templates, setTemplates] = useState<TimerTemplate[]>([]);
+  const [locations, setLocations] = useState<SiteLocationSummary[]>([]);
   const [timers, setTimers] = useState<TrackerItemWithStatus[]>([]);
   const [auditLog, setAuditLog] = useState<ActivityLogEntry[]>([]);
   const [activeUserId, setActiveUserId] = useState<string>(() => readSavedUserId() ?? '');
@@ -93,6 +98,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
+  const [locationsModalOpen, setLocationsModalOpen] = useState(false);
   const [matrixQuickFilter, setMatrixQuickFilter] = useState<MatrixQuickFilter | null>(null);
 
   const handleSummaryPillClick = useCallback((status: SummaryPillStatus) => {
@@ -138,18 +144,27 @@ export function App({ dataService = apiDataService }: AppProps) {
   }, [clearToast]);
 
   const refreshData = useCallback(async () => {
-    const [u, tpl, t, log] = await Promise.all([
+    const [u, tpl, t, log, locs] = await Promise.all([
       dataService.getUsers(),
       dataService.getTemplates(),
       dataService.getTimers(),
       dataService.getAuditLog(),
+      dataService.getLocations(),
     ]);
     const sorted = sortUsersByName(u);
     setUsers(sorted);
     setTemplates(tpl);
     setTimers(t);
     setAuditLog(log);
+    setLocations(locs);
     return sorted;
+  }, [dataService]);
+
+  /** Refreshes the managed location list (used after the Locations admin changes it). */
+  const refreshLocations = useCallback(async () => {
+    const locs = await dataService.getLocations(true);
+    setLocations(locs);
+    return locs;
   }, [dataService]);
 
   /** Refreshes only timers and audit log after timer mutations (users & templates are unchanged). */
@@ -369,6 +384,24 @@ export function App({ dataService = apiDataService }: AppProps) {
     showToast(`Added ${created.name}`);
   };
 
+  const handleCreateLocation = async (input: CreateLocationInput) => {
+    const created = await dataService.createLocation(input, actor ?? { id: 'system', name: 'System' });
+    await refreshLocations();
+    showToast(`Added location ${created.code}`);
+  };
+
+  const handleUpdateLocation = async (target: SiteLocationSummary, input: UpdateLocationInput) => {
+    await dataService.updateLocation(target.id, input, actor ?? { id: 'system', name: 'System' });
+    await refreshLocations();
+    showToast(input.isArchived === undefined ? `Updated ${target.code}` : `${input.isArchived ? 'Archived' : 'Restored'} ${target.code}`);
+  };
+
+  const handleDeleteLocation = async (target: SiteLocationSummary) => {
+    await dataService.deleteLocation(target.id, actor ?? { id: 'system', name: 'System' });
+    await refreshLocations();
+    showToast(`Removed ${target.code}`);
+  };
+
   const handleDeleteUser = async (target: UserProfile) => {
     const deleteActor: ActorContext = actor ?? { id: 'system', name: 'System' };
     const res = await dataService.deleteUser(target.id, deleteActor);
@@ -417,6 +450,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         activeUser={activeUser}
         onUserChange={handleSelectActiveUser}
         onOpenAddUser={() => setAddUserModalOpen(true)}
+        onOpenLocations={() => setLocationsModalOpen(true)}
         onSummaryPillClick={handleSummaryPillClick}
         onResetSession={handleResetSession}
         allTimers={timers}
@@ -441,6 +475,7 @@ export function App({ dataService = apiDataService }: AppProps) {
 
         {activeTab === 'rrc-matrix' && (
           <RrcMatrixPage
+            locations={locations}
             users={users}
             templates={templates}
             timers={timers}
@@ -523,6 +558,7 @@ export function App({ dataService = apiDataService }: AppProps) {
 
       {formModal && activeUser && (
         <TimerFormModal
+          locations={locations}
           existingItem={formModal.existingItem}
           templates={templates}
           users={users}
@@ -543,6 +579,17 @@ export function App({ dataService = apiDataService }: AppProps) {
           onClose={() => setAddUserModalOpen(false)}
           onCreate={handleCreateUser}
           onDelete={handleDeleteUser}
+        />
+      )}
+
+      {locationsModalOpen && (
+        <ManageLocationsModal
+          locations={locations}
+          existingRegions={existingRegions}
+          onClose={() => setLocationsModalOpen(false)}
+          onCreate={handleCreateLocation}
+          onUpdate={handleUpdateLocation}
+          onDelete={handleDeleteLocation}
         />
       )}
 

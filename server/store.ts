@@ -18,25 +18,33 @@ import {
 } from '../src/domain/statusEngine';
 import {
   isAirsideCategory,
+  LOCATION_KINDS,
   TIMER_CATEGORIES,
   TIMER_MODES,
   type ActivityActionType,
   type ActivityLogEntry,
   type ActorContext,
   type AuditFilter,
+  type CreateLocationInput,
   type CreateTimerInput,
   type CreateUserInput,
+  type LocationKind,
   type LogVisitInput,
   type RenewTimerInput,
+  type SiteLocation,
+  type SiteLocationSummary,
+  type TimerCategory,
   type TimerFilter,
   type TimerTemplate,
   type TrackerItem,
   type TrackerItemWithStatus,
   type UndoVisitInput,
+  type UpdateLocationInput,
   type UpdateTimerInput,
   type UserProfile,
 } from '../src/types/tracker';
-import { buildDefaultTemplates, buildSeedStore, type StoreData } from './seed';
+import { buildDefaultLocations, buildDefaultTemplates, buildSeedStore, type StoreData } from './seed';
+import type { LocationLogEntry } from '../src/types/tracker';
 
 export class NotFoundError extends Error {
   constructor(message: string) {
@@ -156,6 +164,30 @@ export class JsonStore {
 
       // Migration 2: Keep built-in templates synced with current defaults without touching live timers.
       parsed.templates = buildDefaultTemplates();
+
+      // Migration 3: Introduce the managed location list. Seed it from the built-in airports, plus any
+      // codes already used by timers so no existing pass is left pointing at an unknown location.
+      if (!parsed.locations) {
+        const nowIso = new Date().toISOString();
+        parsed.locations = buildDefaultLocations(nowIso);
+        for (const item of parsed.items) {
+          if (!item.airportCode) continue;
+          const code = item.airportCode.toUpperCase();
+          if (parsed.locations.some((l) => l.code === code)) continue;
+          const engineer = parsed.users.find((u) => u.id === item.engineerId);
+          parsed.locations.push({
+            id: `loc-${code.toLowerCase()}`,
+            code,
+            name: item.airportName || code,
+            region: engineer?.region || 'Unassigned',
+            kind: 'Airport',
+            isArchived: false,
+            updatedAt: nowIso,
+            updatedBy: 'Migration',
+          });
+        }
+      }
+      parsed.locationLog = parsed.locationLog ?? [];
       return parsed;
     }
     const seeded = buildSeedStore(this.today());
@@ -234,6 +266,167 @@ export class JsonStore {
       notes: params.notes,
     };
     this.data.auditLog.unshift(entry);
+  }
+
+  /**
+   * Airside passes must sit at an active Airport location. Other categories may name any active
+   * location. Returns the matched location (or null when no code is given).
+   */
+  private resolvePassLocation(code: string | null, category: TimerCategory): SiteLocation | null {
+    if (!code) return null;
+    const location = this.data.locations.find((l) => l.code === code);
+    if (!location || location.isArchived) {
+      throw new DomainValidationError(
+        `Location "${code}" is not an active location. Add or restore it under Locations first.`
+      );
+    }
+    if (isAirsideCategory(category) && location.kind !== 'Airport') {
+      throw new DomainValidationError(
+        `Airside passes can only be held at Airport locations, and "${code}" is a ${location.kind}.`
+      );
+    }
+    return location;
+  }
+
+  private countPassesAt(code: string): number {
+    return this.data.items.filter((i) => i.airportCode?.toUpperCase() === code).length;
+  }
+
+  private appendLocationLog(
+    action: LocationLogEntry['action'],
+    code: string,
+    actor: ActorContext,
+    notes: string
+  ): void {
+    this.data.locationLog.unshift({
+      id: `loc-log-${crypto.randomUUID()}`,
+      action,
+      code,
+      notes,
+      actorName: actor.name,
+      timestamp: this.nowIso(),
+    });
+  }
+
+  getLocations(options: { includeArchived?: boolean } = {}): SiteLocationSummary[] {
+    return this.data.locations
+      .filter((l) => options.includeArchived || !l.isArchived)
+      .map((l) => ({ ...l, passCount: this.countPassesAt(l.code) }))
+      .sort((a, b) => a.code.localeCompare(b.code));
+  }
+
+  getLocationLog(): LocationLogEntry[] {
+    return [...this.data.locationLog];
+  }
+
+  createLocation(input: CreateLocationInput, actor: ActorContext): SiteLocation {
+    const code = typeof input.code === 'string' ? input.code.trim().toUpperCase() : '';
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const region = typeof input.region === 'string' ? input.region.trim() : '';
+    const kind = input.kind as LocationKind;
+
+    if (!/^[A-Z0-9]{3,4}$/.test(code)) {
+      throw new DomainValidationError('Location code must be 3 or 4 letters or digits.');
+    }
+    if (!name) {
+      throw new DomainValidationError('Location name is required.');
+    }
+    if (!region) {
+      throw new DomainValidationError('Region is required.');
+    }
+    if (!(LOCATION_KINDS as readonly string[]).includes(kind)) {
+      throw new DomainValidationError(`Location type must be one of: ${LOCATION_KINDS.join(', ')}.`);
+    }
+    if (this.data.locations.some((l) => l.code === code)) {
+      throw new DomainValidationError(`A location with code "${code}" already exists.`);
+    }
+
+    const location: SiteLocation = {
+      id: `loc-${code.toLowerCase()}`,
+      code,
+      name,
+      region,
+      kind,
+      isArchived: false,
+      updatedAt: this.nowIso(),
+      updatedBy: actor.name,
+    };
+    this.data.locations.push(location);
+    this.appendLocationLog('Created', code, actor, `Added ${name} (${kind}, ${region}).`);
+    this.persist(this.data);
+    return location;
+  }
+
+  updateLocation(id: string, input: UpdateLocationInput, actor: ActorContext): SiteLocation {
+    const location = this.data.locations.find((l) => l.id === id);
+    if (!location) {
+      throw new NotFoundError(`Location not found: "${id}".`);
+    }
+
+    const nextName = input.name !== undefined ? String(input.name).trim() : location.name;
+    const nextRegion = input.region !== undefined ? String(input.region).trim() : location.region;
+    const nextKind = (input.kind ?? location.kind) as LocationKind;
+    const nextArchived = input.isArchived ?? location.isArchived;
+
+    if (!nextName) throw new DomainValidationError('Location name is required.');
+    if (!nextRegion) throw new DomainValidationError('Region is required.');
+    if (!(LOCATION_KINDS as readonly string[]).includes(nextKind)) {
+      throw new DomainValidationError(`Location type must be one of: ${LOCATION_KINDS.join(', ')}.`);
+    }
+    if (nextKind !== 'Airport' && location.kind === 'Airport') {
+      const airsideUsers = this.data.items.filter(
+        (i) => i.airportCode?.toUpperCase() === location.code && isAirsideCategory(i.category)
+      );
+      if (airsideUsers.length > 0) {
+        throw new DomainValidationError(
+          `${airsideUsers.length} airside pass(es) are held at ${location.code}, so it must stay an Airport.`
+        );
+      }
+    }
+
+    const changes: string[] = [];
+    if (nextName !== location.name) changes.push(`name to ${nextName}`);
+    if (nextRegion !== location.region) changes.push(`region to ${nextRegion}`);
+    if (nextKind !== location.kind) changes.push(`type to ${nextKind}`);
+
+    location.name = nextName;
+    location.region = nextRegion;
+    location.kind = nextKind;
+    location.updatedAt = this.nowIso();
+    location.updatedBy = actor.name;
+
+    if (nextArchived !== location.isArchived) {
+      location.isArchived = nextArchived;
+      this.appendLocationLog(
+        nextArchived ? 'Archived' : 'Restored',
+        location.code,
+        actor,
+        nextArchived ? 'Hidden from new passes and the grid.' : 'Available for passes again.'
+      );
+    }
+    if (changes.length > 0) {
+      this.appendLocationLog('Updated', location.code, actor, `Changed ${changes.join(', ')}.`);
+    }
+    this.persist(this.data);
+    return location;
+  }
+
+  deleteLocation(id: string, actor: ActorContext): { ok: true } {
+    const idx = this.data.locations.findIndex((l) => l.id === id);
+    if (idx === -1) {
+      throw new NotFoundError(`Location not found: "${id}".`);
+    }
+    const location = this.data.locations[idx];
+    const passes = this.countPassesAt(location.code);
+    if (passes > 0) {
+      throw new ConflictError(
+        `${location.code} has ${passes} pass(es) or permit(s), including archived ones, so it cannot be removed. Archive it instead.`
+      );
+    }
+    this.data.locations.splice(idx, 1);
+    this.appendLocationLog('Removed', location.code, actor, `Removed ${location.name}.`);
+    this.persist(this.data);
+    return { ok: true };
   }
 
   getUsers(): UserProfile[] {
@@ -381,11 +574,12 @@ export class JsonStore {
     const rawAirportName = assertOptionalString(input.airportName, 'airportName');
     const rawNotes = assertOptionalString(input.notes, 'notes');
     const airportCode = rawAirportCode ? rawAirportCode.toUpperCase() : null;
-    const airportName = rawAirportName || null;
 
     if (isAirsideCategory(input.category) && !airportCode) {
       throw new DomainValidationError('Airport code is required for airside passes and permits.');
     }
+    const passLocation = this.resolvePassLocation(airportCode, input.category);
+    const airportName = passLocation ? passLocation.name : rawAirportName || null;
     this.assertNoDuplicateAirportPass(engineer.id, input.category, airportCode);
 
     assertValidWarningDays(input.warningDays);
@@ -469,8 +663,13 @@ export class JsonStore {
 
     const nextAirportCode =
       rawAirportCode !== undefined ? (rawAirportCode ? rawAirportCode.toUpperCase() : null) : item.airportCode;
-    const nextAirportName =
-      rawAirportName !== undefined ? (rawAirportName || null) : item.airportName;
+    const locationChanged = nextAirportCode !== item.airportCode || nextCategory !== item.category;
+    const passLocation = locationChanged ? this.resolvePassLocation(nextAirportCode, nextCategory) : null;
+    const nextAirportName = passLocation
+      ? passLocation.name
+      : rawAirportName !== undefined
+        ? rawAirportName || null
+        : item.airportName;
 
     if (isAirsideCategory(nextCategory) && !nextAirportCode) {
       throw new DomainValidationError('Airport code is required for airside passes and permits.');

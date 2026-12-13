@@ -3,7 +3,7 @@
  * and clickable urgency summary pills that jump to pre-filtered RRC Matrix views.
  */
 import { useMemo } from 'react';
-import { ClipboardList, Grid3X3, ShieldCheck, Users } from 'lucide-react';
+import { ClipboardList, Grid3X3, MapPin, ShieldCheck, Users } from 'lucide-react';
 import { summarizeTimerBuckets } from '../domain/statusEngine';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
@@ -17,6 +17,7 @@ interface TopBarProps {
   activeUser: UserProfile | null;
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
+  onOpenLocations: () => void;
   onSummaryPillClick: (status: SummaryPillStatus) => void;
   onResetSession: () => void;
   allTimers: TrackerItemWithStatus[];
@@ -38,6 +39,7 @@ export function TopBar({
   activeUser,
   onUserChange,
   onOpenAddUser,
+  onOpenLocations,
   onSummaryPillClick,
   onResetSession,
   allTimers,
@@ -148,6 +150,16 @@ export function TopBar({
             >
               <Users className="h-4 w-4" aria-hidden="true" />
               <span>Users</span>
+            </button>
+            <button
+              type="button"
+              onClick={onOpenLocations}
+              aria-label="Manage Locations"
+              title="Add, archive or remove airports and other locations"
+              className={GHOST_BUTTON_CLASS}
+            >
+              <MapPin className="h-4 w-4" aria-hidden="true" />
+              <span>Locations</span>
             </button>
           </div>
         </div>

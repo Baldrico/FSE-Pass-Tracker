@@ -25,6 +25,7 @@ import { matchesStatusFilter, todayIso, URGENCY_ORDER } from '../domain/statusEn
 import {
   isAirsideCategory,
   type AirsideCategory,
+  type SiteLocationSummary,
   type StatusFilterOption,
   type TimerCategory,
   type TimerTemplate,
@@ -40,6 +41,7 @@ export interface MatrixQuickFilter {
 interface RrcMatrixPageProps {
   users: UserProfile[];
   templates: TimerTemplate[];
+  locations: SiteLocationSummary[];
   timers: TrackerItemWithStatus[];
   quickFilter?: MatrixQuickFilter | null;
 }
@@ -192,6 +194,7 @@ function SortHeader({
 export function RrcMatrixPage({
   users,
   templates,
+  locations,
   timers,
   quickFilter,
 }: RrcMatrixPageProps) {
@@ -230,18 +233,22 @@ export function RrcMatrixPage({
 
   const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
 
-  /** Union of template airports and any custom airport codes present on live timers. */
+  /**
+   * Airport columns come from the managed location list (active Airport locations only).
+   * Codes still used by timers but no longer active are included so their passes stay visible.
+   */
   const airportOptions = useMemo(() => {
     const byCode = new Map<
       string,
       { code: string; name: string; defaultIntervalDays: number | null }
     >();
-    for (const tpl of airportTemplates) {
-      if (!tpl.airportCode) continue;
-      byCode.set(tpl.airportCode.toUpperCase(), {
-        code: tpl.airportCode.toUpperCase(),
-        name: tpl.airportName ?? tpl.airportCode.toUpperCase(),
-        defaultIntervalDays: tpl.defaultIntervalDays,
+    for (const loc of locations) {
+      if (loc.kind !== 'Airport' || loc.isArchived) continue;
+      const tpl = airportTemplates.find((t) => t.airportCode?.toUpperCase() === loc.code);
+      byCode.set(loc.code, {
+        code: loc.code,
+        name: loc.name,
+        defaultIntervalDays: tpl?.defaultIntervalDays ?? null,
       });
     }
     for (const t of timers) {
@@ -256,7 +263,7 @@ export function RrcMatrixPage({
       }
     }
     return Array.from(byCode.values()).sort((a, b) => a.code.localeCompare(b.code));
-  }, [airportTemplates, timers]);
+  }, [airportTemplates, locations, timers]);
 
   /** Region filter: applies to the FSEs, their passes and the priority cards together. */
   const regionOptions = useMemo(

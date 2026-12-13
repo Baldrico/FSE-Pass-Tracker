@@ -82,6 +82,7 @@ describe('review hardening', () => {
     });
 
     it('still accepts intervals at the boundary', async () => {
+      store.createLocation({ code: 'QQQ', name: 'Test Airport', region: 'South', kind: 'Airport' }, { id: 'test', name: 'Test' });
       const app = createApp(store, {});
       const res = await request(app).post('/api/timers').set(actor).send({
         title: 'Max window',

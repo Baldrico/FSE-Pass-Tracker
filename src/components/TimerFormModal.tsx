@@ -18,6 +18,7 @@ import {
   type CreateTimerInput,
   type TimerCategory,
   type TimerMode,
+  type SiteLocationSummary,
   type TimerTemplate,
   type TrackerItemWithStatus,
   type UpdateTimerInput,
@@ -27,6 +28,7 @@ import {
 interface TimerFormModalProps {
   existingItem?: TrackerItemWithStatus | null;
   templates: TimerTemplate[];
+  locations: SiteLocationSummary[];
   users: UserProfile[];
   activeUser?: UserProfile;
   defaultEngineerId: string;
@@ -65,6 +67,7 @@ function buildDefaultAirsideTitle(cat: TimerCategory, code: string, name: string
 export function TimerFormModal({
   existingItem,
   templates,
+  locations,
   users,
   activeUser,
   defaultEngineerId,
@@ -77,6 +80,12 @@ export function TimerFormModal({
   const isEdit = Boolean(existingItem);
 
   const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
+
+  /** Airside passes can only be placed at active Airport locations from the managed list. */
+  const airportLocations = useMemo(
+    () => locations.filter((l) => l.kind === 'Airport' && !l.isArchived),
+    [locations]
+  );
   const templateGroups = useMemo(() => groupTemplates(templates), [templates]);
 
   const [title, setTitle] = useState(existingItem?.title ?? '');
@@ -156,8 +165,9 @@ export function TimerFormModal({
 
   const handleAirportPick = (code: string) => {
     const tpl = airportTemplates.find((t) => t.airportCode === code);
+    const location = locations.find((l) => l.code === code);
     setAirportCode(code);
-    setAirportName(tpl?.airportName ?? '');
+    setAirportName(location?.name ?? tpl?.airportName ?? '');
     if (!isEdit && tpl) {
       setTitle(buildDefaultAirsideTitle(category, tpl.airportCode ?? code, tpl.airportName ?? ''));
       if (category === 'Airport Pass') {
@@ -570,56 +580,35 @@ export function TimerFormModal({
             </div>
 
             {isAirsideCategory(category) && (
-              <>
-                <div className="sm:col-span-2">
-                  <label htmlFor="timer-airport-select" className="block text-sm font-medium text-slate-700">
-                    Airport / Site
-                  </label>
-                  <select
-                    id="timer-airport-select"
-                    value={airportTemplates.some((t) => t.airportCode === airportCode) ? airportCode : ''}
-                    onChange={(e) => {
-                      if (e.target.value) handleAirportPick(e.target.value);
-                    }}
-                    className={INPUT_CLASS}
-                  >
-                    <option value="">-- Select airport or enter code below --</option>
-                    {airportTemplates.map((t) => (
-                      <option key={t.airportCode} value={t.airportCode!}>
-                        {t.airportCode} — {t.airportName}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label htmlFor="timer-airport-code" className="block text-sm font-medium text-slate-700">
-                    Airport Code
-                  </label>
-                  <input
-                    id="timer-airport-code"
-                    type="text"
-                    maxLength={4}
-                    required={isAirsideCategory(category)}
-                    value={airportCode}
-                    onChange={(e) => setAirportCode(e.target.value.toUpperCase())}
-                    placeholder="LHR"
-                    className={`${INPUT_CLASS} uppercase`}
-                  />
-                </div>
-                <div>
-                  <label htmlFor="timer-airport-name" className="block text-sm font-medium text-slate-700">
-                    Airport Name
-                  </label>
-                  <input
-                    id="timer-airport-name"
-                    type="text"
-                    value={airportName}
-                    onChange={(e) => setAirportName(e.target.value)}
-                    placeholder="Heathrow"
-                    className={INPUT_CLASS}
-                  />
-                </div>
-              </>
+              <div className="sm:col-span-2">
+                <label htmlFor="timer-airport-select" className="block text-sm font-medium text-slate-700">
+                  Airport
+                </label>
+                <select
+                  id="timer-airport-select"
+                  required
+                  value={airportCode}
+                  onChange={(e) => {
+                    if (e.target.value) handleAirportPick(e.target.value);
+                  }}
+                  className={INPUT_CLASS}
+                >
+                  <option value="">-- Select an airport --</option>
+                  {airportCode && !airportLocations.some((l) => l.code === airportCode) && (
+                    <option value={airportCode}>
+                      {airportCode} — {airportName || 'not in the active list'}
+                    </option>
+                  )}
+                  {airportLocations.map((l) => (
+                    <option key={l.code} value={l.code}>
+                      {l.code} — {l.name}
+                    </option>
+                  ))}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  Airports are managed under Locations in the header.
+                </p>
+              </div>
             )}
 
             <div>

@@ -13,6 +13,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
   - **Backdate Visit:** Record a recent airside swipe with audit tracking of `activityDate` vs. `loggedTimestamp`.
   - **Parked Passes:** `Parked` airport passes show `Log Visit`. Logging any visit (today or backdated) reactivates the pass, so there is no separate unpark step.
   - **Renew, Add, Edit & Archive:** Manage fixed-expiry compliance timers and airside permits using a grouped **Quick-Fill from Template** picker and icon-coded category selector, with reassignment warnings if changing a timer's owner.
+- **Locations:** Add, archive, restore or remove airports and other sites from the top-bar **Locations** modal. Airside passes can only be placed at active Airport locations. A location that still has passes or permits can be archived but not removed.
 - **FSE User Management:** Add or delete FSE profiles via the top-bar **Users** modal. Deleting an FSE archives their active timers while preserving Activity Log history.
 - **Immutable Activity Log:** Records every creation, visit, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
 
