@@ -197,6 +197,7 @@ export function RrcMatrixPage({
 }: RrcMatrixPageProps) {
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [airportFilter, setAirportFilter] = useState<string>('All');
+  const [regionFilter, setRegionFilter] = useState<string>('All');
   const [categoryFilter, setCategoryFilter] = useState<MatrixCategoryOption>(
     quickFilter ? 'All' : 'Airside All'
   );
@@ -212,6 +213,7 @@ export function RrcMatrixPage({
     if (!quickFilter) return;
     setViewMode('table');
     setAirportFilter('All');
+    setRegionFilter('All');
     setCategoryFilter('All');
     setStatusFilter(quickFilter.status);
     setSearch('');
@@ -256,6 +258,29 @@ export function RrcMatrixPage({
     return Array.from(byCode.values()).sort((a, b) => a.code.localeCompare(b.code));
   }, [airportTemplates, timers]);
 
+  /** Region filter: applies to the FSEs, their passes and the priority cards together. */
+  const regionOptions = useMemo(
+    () =>
+      Array.from(new Set(users.map((u) => u.region).filter(Boolean)))
+        .sort()
+        .map((region) => ({
+          region,
+          count: users.filter((u) => u.region === region).length,
+        })),
+    [users]
+  );
+
+  const scopedUsers = useMemo(
+    () => (regionFilter === 'All' ? users : users.filter((u) => u.region === regionFilter)),
+    [users, regionFilter]
+  );
+
+  const scopedTimers = useMemo(() => {
+    if (regionFilter === 'All') return timers;
+    const engineerIds = new Set(scopedUsers.map((u) => u.id));
+    return timers.filter((t) => engineerIds.has(t.engineerId));
+  }, [timers, scopedUsers, regionFilter]);
+
   // The Airport x FSE grid only displays airside categories; clamp non-airside table filters back to "Airside All".
   const gridCategoryScope: GridCategoryScope =
     categoryFilter !== 'All' &&
@@ -267,7 +292,7 @@ export function RrcMatrixPage({
   const liveCountsByAirport = useMemo(() => {
     const map = new Map<string, number>();
     const scope = viewMode === 'grid' ? gridCategoryScope : categoryFilter;
-    for (const t of timers) {
+    for (const t of scopedTimers) {
       if (
         isAirsideCategory(t.category) &&
         matchesCategoryFilter(t.category, scope) &&
@@ -279,13 +304,13 @@ export function RrcMatrixPage({
       }
     }
     return map;
-  }, [timers, viewMode, gridCategoryScope, categoryFilter]);
+  }, [scopedTimers, viewMode, gridCategoryScope, categoryFilter]);
 
   const filteredTimers = useMemo(() => {
     const q = search.trim().toLowerCase();
     const compare = SORT_COMPARATORS[sortKey];
     const direction = sortDir === 'asc' ? 1 : -1;
-    return timers
+    return scopedTimers
       .filter((t) => {
         if (!matchesCategoryFilter(t.category, categoryFilter)) return false;
         if (airportFilter !== 'All' && t.airportCode?.toUpperCase() !== airportFilter) return false;
@@ -298,7 +323,7 @@ export function RrcMatrixPage({
           a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate) ||
           a.engineerName.localeCompare(b.engineerName)
       );
-  }, [timers, categoryFilter, airportFilter, statusFilter, search, sortKey, sortDir]);
+  }, [scopedTimers, categoryFilter, airportFilter, statusFilter, search, sortKey, sortDir]);
 
   /** Rows bucketed for the Dispatch Table when grouping is on; groups are alphabetical. */
   const tableGroups = useMemo(() => {
@@ -351,7 +376,7 @@ export function RrcMatrixPage({
 
   const passLookup = useMemo(() => {
     const map = new Map<string, TrackerItemWithStatus[]>();
-    for (const t of timers) {
+    for (const t of scopedTimers) {
       if (!isAirsideCategory(t.category) || !t.airportCode) continue;
       if (!matchesCategoryFilter(t.category, gridCategoryScope)) continue;
       if (!matchesStatusFilter(t, statusFilter)) continue;
@@ -369,22 +394,22 @@ export function RrcMatrixPage({
       );
     }
     return map;
-  }, [timers, gridCategoryScope, statusFilter]);
+  }, [scopedTimers, gridCategoryScope, statusFilter]);
 
   /** Grid rows: FSEs whose name or region matches, or who hold a pass that matches the search. */
   const filteredFsesForGrid = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return users;
+    if (!q) return scopedUsers;
     const withMatchingPass = new Set(
-      timers.filter((t) => matchesTimerSearch(t, q)).map((t) => t.engineerId)
+      scopedTimers.filter((t) => matchesTimerSearch(t, q)).map((t) => t.engineerId)
     );
-    return users.filter(
+    return scopedUsers.filter(
       (u) =>
         u.name.toLowerCase().includes(q) ||
         u.region.toLowerCase().includes(q) ||
         withMatchingPass.has(u.id)
     );
-  }, [users, timers, search]);
+  }, [scopedUsers, scopedTimers, search]);
 
   const priority = useMemo(() => {
     const byDays = (a: TrackerItemWithStatus, b: TrackerItemWithStatus) =>
@@ -392,7 +417,7 @@ export function RrcMatrixPage({
     const today: TrackerItemWithStatus[] = [];
     const urgent: TrackerItemWithStatus[] = [];
     const overdue: TrackerItemWithStatus[] = [];
-    for (const t of timers) {
+    for (const t of scopedTimers) {
       if (t.urgencyTier === 'flashing') today.push(t);
       else if (t.urgencyTier === 'red') urgent.push(t);
       else if (t.urgencyTier === 'overdue') overdue.push(t);
@@ -401,7 +426,7 @@ export function RrcMatrixPage({
     urgent.sort(byDays);
     overdue.sort(byDays);
     return { today, urgent, overdue };
-  }, [timers]);
+  }, [scopedTimers]);
 
   return (
     <section className="space-y-6">
@@ -458,6 +483,20 @@ export function RrcMatrixPage({
               className={`${CONTROL_CLASS} w-full pl-9`}
             />
           </div>
+
+          <select
+            aria-label="Region Filter"
+            value={regionFilter}
+            onChange={(e) => setRegionFilter(e.target.value)}
+            className={CONTROL_CLASS}
+          >
+            <option value="All">All regions ({users.length})</option>
+            {regionOptions.map(({ region, count }) => (
+              <option key={region} value={region}>
+                {region} ({count})
+              </option>
+            ))}
+          </select>
 
           <select
             aria-label="Airport Filter"

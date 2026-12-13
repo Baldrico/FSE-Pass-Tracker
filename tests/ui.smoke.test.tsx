@@ -844,4 +844,23 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
     expect(screen.queryByRole('button', { name: /Export CSV/i })).not.toBeInTheDocument();
   });
+
+  it('filters the RRC Matrix by FSE region across the grid and dispatch table', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-active-user');
+    render(<App dataService={dataService} />);
+
+    const grid = await screen.findByTestId('airport-fse-grid');
+    expect(within(grid).getByText('Alice Carter')).toBeInTheDocument();
+    expect(within(grid).getByText('Callum Reid')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Region Filter'), 'North');
+    expect(within(grid).queryByText('Alice Carter')).not.toBeInTheDocument();
+    expect(within(grid).getByText('Callum Reid')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
+    const table = screen.getByRole('table');
+    expect(within(table).queryByText('Alice Carter')).not.toBeInTheDocument();
+    expect(within(table).getAllByText('Callum Reid').length).toBeGreaterThan(0);
+  });
 });
