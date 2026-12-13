@@ -27,7 +27,6 @@ const AIRPORTS: Array<{
   { code: 'BHX', name: 'Birmingham', intervalDays: 60, warningDays: 21 },
   { code: 'BRS', name: 'Bristol', intervalDays: 90, warningDays: 21 },
   { code: 'CWL', name: 'Cardiff', intervalDays: 60, warningDays: 21 },
-  { code: 'DBY', name: 'Derby', intervalDays: 60, warningDays: 21 },
   { code: 'EDI', name: 'Edinburgh', intervalDays: 60, warningDays: 21 },
   { code: 'LGW', name: 'Gatwick', intervalDays: 60, warningDays: 21 },
   { code: 'GLA', name: 'Glasgow', intervalDays: 60, warningDays: 21 },
@@ -39,7 +38,6 @@ const AIRPORTS: Array<{
   { code: 'MAN', name: 'Manchester', intervalDays: 60, warningDays: 21 },
   { code: 'NWI', name: 'Norwich', intervalDays: 60, warningDays: 21 },
   { code: 'PIK', name: 'Prestwick', intervalDays: 60, warningDays: 21 },
-  { code: 'RSY', name: 'Rosyth', intervalDays: 60, warningDays: 21 },
   { code: 'STN', name: 'Stansted', intervalDays: 60, warningDays: 21 },
 ];
 
@@ -448,12 +446,15 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   const COMPLIANCE_TEMPLATE_ID = {
     mot: 'tpl-van-mot',
     'van-service': 'tpl-van-service',
+    dvla: 'tpl-dvla-licence-check',
     safety: 'tpl-airside-safety',
     firstaid: 'tpl-first-aid',
     asbestos: 'tpl-asbestos-awareness',
     'working-height': 'tpl-working-at-height',
+    'full-airport-id': 'tpl-full-airport-id-expiry',
     gsat: 'tpl-gsat',
     clearance: 'tpl-security-clearance',
+    'restricted-site': 'tpl-restricted-site-pass',
     calibration: 'tpl-test-equipment-calibration',
     pat: 'tpl-pat-testing',
     'safety-kit': 'tpl-van-safety-kit',
@@ -461,17 +462,80 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
 
   type ComplianceKind = keyof typeof COMPLIANCE_TEMPLATE_ID;
 
+  const addAirsidePermit = (
+    fse: { id: string; name: string; reg: string },
+    airportCode: string,
+    kind: 'adp' | 'van-pass',
+    daysRemaining: number,
+    notes = ''
+  ) => {
+    const airport = airportByCode.get(airportCode)!;
+    const tpl = templateById.get(
+      kind === 'adp' ? 'tpl-airside-driving-permit' : 'tpl-airside-van-pass'
+    )!;
+    const id = `item-${String(itemSeq++).padStart(3, '0')}`;
+    const expiryDate = addDays(today, daysRemaining);
+    const intervalDays = tpl.defaultIntervalDays;
+    const warningDays = tpl.defaultWarningDays;
+    const lastActivityDate = addDays(expiryDate, -intervalDays);
+    const loggedTimestamp = `${lastActivityDate}T11:30:00.000Z`;
+    const title =
+      kind === 'adp'
+        ? `${airport.name} (${airport.code}) Airside Driving Permit`
+        : `${airport.name} (${airport.code}) Airside Van Pass — ${fse.reg}`;
+
+    const item: TrackerItem = {
+      id,
+      title,
+      category: tpl.category,
+      airportCode: airport.code,
+      airportName: airport.name,
+      engineerId: fse.id,
+      engineerName: fse.name,
+      mode: 'FixedExpiry',
+      intervalDays,
+      warningDays,
+      lastActivityDate,
+      expiryDate,
+      notes,
+      isArchived: false,
+      updatedAt: loggedTimestamp,
+      updatedBy: fse.name,
+    };
+    items.push(item);
+
+    auditLog.push({
+      id: `audit-${String(auditSeq++).padStart(4, '0')}`,
+      trackerItemId: id,
+      itemTitle: item.title,
+      category: item.category,
+      airportCode: item.airportCode,
+      engineerId: fse.id,
+      engineerName: fse.name,
+      actionType: 'Renewal',
+      activityDate: lastActivityDate,
+      loggedTimestamp,
+      loggedById: fse.id,
+      loggedByName: fse.name,
+      previousExpiryDate: addDays(lastActivityDate, -1),
+      newExpiryDate: expiryDate,
+      notes: `${title} issued.`,
+    });
+  };
+
   const addComplianceItem = (
     fse: { id: string; name: string; reg: string },
     kind: ComplianceKind,
     daysRemaining: number,
-    notes = ''
+    notes = '',
+    titleOverride?: string
   ) => {
     const id = `item-${String(itemSeq++).padStart(3, '0')}`;
     const expiryDate = addDays(today, daysRemaining);
     const tpl = templateById.get(COMPLIANCE_TEMPLATE_ID[kind])!;
     const title =
-      kind === 'mot' || kind === 'van-service' ? `${tpl.name} — ${fse.reg}` : tpl.name;
+      titleOverride ??
+      (kind === 'mot' || kind === 'van-service' ? `${tpl.name} — ${fse.reg}` : tpl.name);
     const intervalDays = tpl.defaultIntervalDays;
     const warningDays = tpl.defaultWarningDays;
 
@@ -486,12 +550,67 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       airportName: null,
       engineerId: fse.id,
       engineerName: fse.name,
-      mode: 'FixedExpiry',
+      mode: tpl.mode,
       intervalDays,
       warningDays,
       lastActivityDate,
       expiryDate,
       notes,
+      isArchived: false,
+      updatedAt: loggedTimestamp,
+      updatedBy: fse.name,
+    };
+    items.push(item);
+
+    auditLog.push({
+      id: `audit-${String(auditSeq++).padStart(4, '0')}`,
+      trackerItemId: id,
+      itemTitle: item.title,
+      category: item.category,
+      airportCode: null,
+      engineerId: fse.id,
+      engineerName: fse.name,
+      actionType: tpl.mode === 'Inactivity' ? 'Visit' : 'Renewal',
+      activityDate: lastActivityDate,
+      loggedTimestamp,
+      loggedById: fse.id,
+      loggedByName: fse.name,
+      previousExpiryDate: addDays(lastActivityDate, -1),
+      newExpiryDate: expiryDate,
+      notes: `${title} recorded.`,
+    });
+  };
+
+  const addCustomTimer = (
+    fse: { id: string; name: string },
+    spec: {
+      title: string;
+      category: TrackerItem['category'];
+      intervalDays: number;
+      warningDays: number;
+      daysRemaining: number;
+      notes?: string;
+    }
+  ) => {
+    const id = `item-${String(itemSeq++).padStart(3, '0')}`;
+    const expiryDate = addDays(today, spec.daysRemaining);
+    const lastActivityDate = addDays(expiryDate, -spec.intervalDays);
+    const loggedTimestamp = `${lastActivityDate}T14:00:00.000Z`;
+
+    const item: TrackerItem = {
+      id,
+      title: spec.title,
+      category: spec.category,
+      airportCode: null,
+      airportName: null,
+      engineerId: fse.id,
+      engineerName: fse.name,
+      mode: 'FixedExpiry',
+      intervalDays: spec.intervalDays,
+      warningDays: spec.warningDays,
+      lastActivityDate,
+      expiryDate,
+      notes: spec.notes ?? '',
       isArchived: false,
       updatedAt: loggedTimestamp,
       updatedBy: fse.name,
@@ -513,22 +632,59 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       loggedByName: fse.name,
       previousExpiryDate: addDays(lastActivityDate, -1),
       newExpiryDate: expiryDate,
-      notes: `${title} recorded.`,
+      notes: `${spec.title} recorded.`,
     });
   };
 
-  // Curated passes for Alice Carter (fse-alice) showcasing all 6 urgency tiers
+  // Curated showcase for Alice Carter (fse-alice): 26 timers across all 8 categories and all 6 urgency tiers
   const alice = FSE_ROSTER[0];
+  // Airport Passes (9)
   addAirportPass(alice, 'LHR', 16, { notes: 'Terminal 5 baggage hall coverage' });
   addAirportPass(alice, 'LGW', 8, { notes: 'South Terminal primary', backdatedByDays: 2 });
   addAirportPass(alice, 'STN', 2, { notes: 'Needs swipe visit this week' });
   addAirportPass(alice, 'BHX', 0, { notes: 'Parks tonight if not swiped today' });
   addAirportPass(alice, 'MAN', -8, { notes: 'Parked while on annual leave — contact Pass Dept' });
   addAirportPass(alice, 'BRS', 48, { hadUnpark: true });
+  addAirportPass(alice, 'LCY', 34, { notes: 'Docklands regional callout cover' });
+  addAirportPass(alice, 'LTN', 4, { notes: 'Quick airside swipe required before weekend' });
+  addAirportPass(alice, 'EDI', -3, { notes: 'Parked after Scotland rota handoff' });
+  // Airside Driving Permits (2)
+  addAirsidePermit(alice, 'LGW', 'adp', 42, 'Apron & perimeter road permit — book refresher');
+  addAirsidePermit(alice, 'BRS', 'adp', 610, 'Full airside apron driving permit');
+  // Airside Van Passes (2)
+  addAirsidePermit(alice, 'BHX', 'van-pass', 10, 'Vehicle permit renewal submitted to airport');
+  addAirsidePermit(alice, 'STN', 'van-pass', 145, 'Includes airside beacon & livery sign-off');
+  // Vehicle (3)
   addComplianceItem(alice, 'mot', 11, 'Booked at local depot');
+  addComplianceItem(alice, 'van-service', -2, 'Overdue 60k service — awaiting fleet garage slot');
+  addComplianceItem(alice, 'dvla', 25, 'Annual fleet share-code check');
+  // Training (3)
   addComplianceItem(alice, 'safety', 220);
+  addComplianceItem(alice, 'firstaid', 5, '3-day refresher course booked next week');
+  addComplianceItem(alice, 'working-height', 490, 'IPAF 3a/3b mobile scissor & boom lift');
+  // Security Clearance (4)
   addComplianceItem(alice, 'gsat', 340, 'CAA certificate on file');
+  addComplianceItem(
+    alice,
+    'full-airport-id',
+    72,
+    'Physical Heathrow ID card renewal paperwork due',
+    'Full Airport ID Pass Expiry (5-Year) — LHR'
+  );
+  addComplianceItem(alice, 'clearance', 980, 'SC vetting active');
+  addComplianceItem(alice, 'restricted-site', 26, 'Port of Dover security gate pass');
+  // Tools & Calibration (2)
   addComplianceItem(alice, 'calibration', 19, 'Fluke multimeter & survey kit due next month');
+  addComplianceItem(alice, 'pat', 0, 'Portable drill chargers & inverter due today');
+  // Other (1)
+  addCustomTimer(alice, {
+    title: 'CSCS / Site Safety Card',
+    category: 'Other',
+    intervalDays: 1825,
+    warningDays: 60,
+    daysRemaining: 185,
+    notes: 'Gold skilled worker card for contractor sites',
+  });
 
   // Curated passes for Bob Singh (fse-bob) including Expired MOT & Parked 30d BFS pass
   const bob = FSE_ROSTER[1];

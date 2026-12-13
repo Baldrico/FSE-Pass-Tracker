@@ -152,13 +152,14 @@ export interface CreateTimerInput {
   notes?: string;
 }
 
-export type UpdateTimerInput = Partial<CreateTimerInput>;
+export interface UpdateTimerInput extends Partial<CreateTimerInput> {
+  /** Optimistic concurrency guard: must match the item's current updatedAt if supplied. */
+  expectedUpdatedAt?: string;
+}
 
 export interface LogVisitInput {
   activityDate: string;
   isUnpark?: boolean;
-  /** Allows logging an audit-only visit on a Parked pass without unparking it. */
-  auditOnly?: boolean;
   notes?: string;
 }
 

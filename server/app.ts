@@ -13,7 +13,7 @@ import type {
   TimerCategory,
   TimerFilter,
 } from '../src/types/tracker';
-import { JsonStore, NotFoundError } from './store';
+import { ConflictError, JsonStore, NotFoundError } from './store';
 
 interface CreateAppOptions {
   staticDir?: string;
@@ -148,6 +148,10 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     }
     if (err instanceof NotFoundError) {
       res.status(404).json({ error: err.message });
+      return;
+    }
+    if (err instanceof ConflictError) {
+      res.status(409).json({ error: err.message });
       return;
     }
     const bodyErr = err as { type?: string };

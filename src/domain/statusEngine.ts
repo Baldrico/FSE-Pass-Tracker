@@ -15,6 +15,12 @@ import type {
 
 const MS_PER_DAY = 86_400_000;
 const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const LONDON_DATE_FORMATTER = new Intl.DateTimeFormat('en-CA', {
+  timeZone: 'Europe/London',
+  year: 'numeric',
+  month: '2-digit',
+  day: '2-digit',
+});
 
 export const URGENCY_ORDER: Record<UrgencyTier, number> = {
   overdue: 0,
@@ -32,11 +38,15 @@ export class DomainValidationError extends Error {
   }
 }
 
-export function todayIso(now: Date = new Date()): string {
-  const year = now.getUTCFullYear();
-  const month = String(now.getUTCMonth() + 1).padStart(2, '0');
-  const day = String(now.getUTCDate()).padStart(2, '0');
+function formatUtcIsoDate(d: Date): string {
+  const year = d.getUTCFullYear();
+  const month = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
   return `${year}-${month}-${day}`;
+}
+
+export function todayIso(now: Date = new Date()): string {
+  return LONDON_DATE_FORMATTER.format(now);
 }
 
 export function isValidIsoDate(dateStr: string): boolean {
@@ -67,7 +77,7 @@ export function addDays(isoDate: string, days: number): string {
     throw new DomainValidationError(`Days offset must be an integer, received ${days}.`);
   }
   const ms = parseIsoDateToUtcMs(isoDate) + days * MS_PER_DAY;
-  return todayIso(new Date(ms));
+  return formatUtcIsoDate(new Date(ms));
 }
 
 export function diffDays(targetIsoDate: string, baseIsoDate: string): number {
@@ -165,18 +175,24 @@ export function summarizeTimerBuckets(
  * Validates mode-specific schedule fields (intervalDays, lastActivityDate, expiryDate)
  * and resolves the stored expiryDate for both create and update operations.
  */
-export function resolveTimerSchedule(input: {
-  mode: TimerMode;
-  intervalDays: number | null;
-  lastActivityDate: string | null;
-  expiryDate?: string;
-}): { lastActivityDate: string | null; expiryDate: string } {
+export function resolveTimerSchedule(
+  input: {
+    mode: TimerMode;
+    intervalDays: number | null;
+    lastActivityDate: string | null;
+    expiryDate?: string;
+  },
+  today: string = todayIso()
+): { lastActivityDate: string | null; expiryDate: string } {
   if (input.mode === 'Inactivity') {
     if (input.intervalDays == null) {
       throw new DomainValidationError('Inactivity timers require a positive intervalDays.');
     }
     if (!input.lastActivityDate || !isValidIsoDate(input.lastActivityDate)) {
       throw new DomainValidationError('Inactivity timers require a valid lastActivityDate (YYYY-MM-DD).');
+    }
+    if (diffDays(input.lastActivityDate, today) > 0) {
+      throw new DomainValidationError('Last activity date cannot be in the future.');
     }
     return {
       lastActivityDate: input.lastActivityDate,
@@ -220,17 +236,6 @@ export function applyVisitToTimer(
   const current = computeTimerStatus(item, today);
 
   if (current.status === 'Parked') {
-    // Audit-only logs record a visit entry without reactivating a parked pass.
-    if (input.auditOnly) {
-      return {
-        updatedFields: {
-          lastActivityDate: item.lastActivityDate,
-          expiryDate: item.expiryDate,
-        },
-        actionType: 'Visit',
-      };
-    }
-
     if (!input.isUnpark) {
       throw new DomainValidationError(
         'This pass is Parked. Arrange an airport unpark with the Pass Department, swipe airside on site, and use Log Unpark Visit.'
@@ -287,6 +292,9 @@ export function applyRenewalToTimer(
   }
   if (diffDays(completionDate, today) > 0) {
     throw new DomainValidationError('Completion date cannot be in the future.');
+  }
+  if (diffDays(input.newExpiryDate, completionDate) <= 0) {
+    throw new DomainValidationError('New expiry date must be after the completion date.');
   }
 
   return {

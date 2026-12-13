@@ -502,10 +502,11 @@ describe('FSE Pass Tracker UI smoke tests', () => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     });
 
+    // F10: creating a user leaves the active user unchanged
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
-    expect(userSelect.value).toMatch(/^fse-alex-taylor/);
+    expect(userSelect.value).toBe('fse-alice');
 
-    // Delete the currently active FSE (Alex Taylor) via Delete Users tab (no Role filter)
+    // Delete Alex Taylor via Delete Users tab (no Role filter)
     await user.click(screen.getByRole('button', { name: /Manage Users/i }));
     const manageDialog = await screen.findByRole('dialog');
     await user.click(within(manageDialog).getByRole('button', { name: /Delete Users/i }));
@@ -518,7 +519,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await waitFor(() => {
       expect(within(manageDialog).queryByText('Alex Taylor')).not.toBeInTheDocument();
     });
-    expect(userSelect.value).not.toMatch(/^fse-alex-taylor/);
+    expect(userSelect.value).toBe('fse-alice');
   });
 
   it('follows OS/browser colour scheme automatically without a manual light/dark toggle button', async () => {
@@ -616,5 +617,69 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
     expect((screen.getByLabelText(/Active User/i) as HTMLSelectElement).value).toBe('');
+  });
+
+  it('requires two-tap confirmation before archiving a timer (F2)', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /Edit Heathrow \(LHR\) Airside Pass/i }));
+    const dialog = await screen.findByRole('dialog');
+
+    // First tap arms confirmation without closing or archiving
+    await user.click(within(dialog).getByRole('button', { name: /^Archive$/i }));
+    expect(within(dialog).getByRole('button', { name: /Confirm Archive/i })).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    // Cancel disarm works
+    await user.click(within(dialog).getByRole('button', { name: /^Keep$/i }));
+    expect(within(dialog).getByRole('button', { name: /^Archive$/i })).toBeInTheDocument();
+
+    // Second tap confirms archive
+    await user.click(within(dialog).getByRole('button', { name: /^Archive$/i }));
+    await user.click(within(dialog).getByRole('button', { name: /Confirm Archive/i }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Heathrow \(LHR\) Airside Pass/i)).not.toBeInTheDocument();
+  });
+
+  it('includes custom airport codes in RRC Matrix filter and Airport x FSE Grid, and does not flag Created entries as Backdated (F6, F14)', async () => {
+    const user = userEvent.setup();
+    await dataService.createTimer(
+      {
+        title: 'Exeter (EXT) Airside Pass',
+        category: 'Airport Pass',
+        airportCode: 'EXT',
+        airportName: 'Exeter',
+        engineerId: 'fse-alice',
+        mode: 'Inactivity',
+        intervalDays: 60,
+        warningDays: 21,
+        lastActivityDate: addDays(todayIso(), -10),
+      },
+      { id: 'fse-alice', name: 'Alice Carter' }
+    );
+
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Exeter \(EXT\) Airside Pass/i);
+
+    // Custom airport EXT appears in RRC Matrix filter and grid
+    await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+    const airportFilter = await screen.findByLabelText(/Airport Filter/i);
+    await user.selectOptions(airportFilter, 'EXT');
+    expect(screen.getByText(/Exeter \(EXT\) Airside Pass/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+    const grid = screen.getByTestId('airport-fse-grid');
+    expect(within(grid).getByText('EXT')).toBeInTheDocument();
+
+    // F14: Created entry with earlier lastActivityDate is NOT flagged "Backdated"
+    await user.click(screen.getByRole('button', { name: /Activity Log/i }));
+    const createdRow = (await screen.findByText(/Exeter \(EXT\) Airside Pass/i)).closest('tr')!;
+    expect(within(createdRow).getByText(/^Created$/i)).toBeInTheDocument();
+    expect(within(createdRow).queryByText(/Backdated/i)).not.toBeInTheDocument();
   });
 });

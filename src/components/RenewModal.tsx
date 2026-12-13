@@ -4,7 +4,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { RefreshCw, UserCheck, X } from 'lucide-react';
-import { addDays, todayIso } from '../domain/statusEngine';
+import { addDays, isValidIsoDate, todayIso } from '../domain/statusEngine';
 import type { RenewTimerInput, TrackerItemWithStatus } from '../types/tracker';
 
 interface RenewModalProps {
@@ -15,14 +15,25 @@ interface RenewModalProps {
 
 export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
   const today = todayIso();
-  const defaultNewExpiry = addDays(today, item.intervalDays ?? 365);
+  const intervalDays = item.intervalDays ?? 365;
+  const defaultNewExpiry = addDays(today, intervalDays);
   const firstName = item.engineerName.split(' ')[0] || item.engineerName;
 
   const [completionDate, setCompletionDate] = useState(today);
   const [newExpiryDate, setNewExpiryDate] = useState(defaultNewExpiry);
+  const [expiryManuallyEdited, setExpiryManuallyEdited] = useState(false);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const handleCompletionDateChange = (nextCompletion: string) => {
+    setCompletionDate(nextCompletion);
+    if (!expiryManuallyEdited && isValidIsoDate(nextCompletion)) {
+      setNewExpiryDate(addDays(nextCompletion, intervalDays));
+    }
+  };
+
+  const minExpiryDate = isValidIsoDate(completionDate) ? addDays(completionDate, 1) : undefined;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -89,7 +100,7 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               required
               max={today}
               value={completionDate}
-              onChange={(e) => setCompletionDate(e.target.value)}
+              onChange={(e) => handleCompletionDateChange(e.target.value)}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
           </div>
@@ -102,8 +113,12 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               id="renew-expiry"
               type="date"
               required
+              min={minExpiryDate}
               value={newExpiryDate}
-              onChange={(e) => setNewExpiryDate(e.target.value)}
+              onChange={(e) => {
+                setExpiryManuallyEdited(true);
+                setNewExpiryDate(e.target.value);
+              }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
           </div>

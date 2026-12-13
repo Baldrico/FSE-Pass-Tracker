@@ -331,4 +331,81 @@ describe('Express REST API', () => {
     const missing = await request(app).delete('/api/users/does-not-exist');
     expect(missing.status).toBe(404);
   });
+
+  it('rejects stale PATCH with 409 Conflict when a visit was logged concurrently and preserves the visit (F9)', async () => {
+    const alicePasses = store.getTimers({ engineerId: 'fse-alice', category: 'Airport Pass' });
+    const lhr = alicePasses.find((p) => p.airportCode === 'LHR')!;
+    const loadedUpdatedAt = lhr.updatedAt;
+
+    // Advance clock slightly so the visit gets a distinct updatedAt timestamp
+    const visitStore = new JsonStore(
+      path.join(tmpDir, 'store.json'),
+      () => new Date('2026-12-07T12:05:00.000Z')
+    );
+    const visitApp = createApp(visitStore);
+
+    const visitRes = await request(visitApp)
+      .post(`/api/timers/${lhr.id}/visit`)
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter')
+      .send({ activityDate: '2026-12-07', notes: 'Fresh swipe' });
+    expect(visitRes.status).toBe(200);
+    expect(visitRes.body.lastActivityDate).toBe('2026-12-07');
+
+    // Stale PATCH carrying the pre-visit expectedUpdatedAt is rejected with 409
+    const stalePatch = await request(visitApp)
+      .patch(`/api/timers/${lhr.id}`)
+      .set('x-actor-id', 'fse-alice')
+      .set('x-actor-name', 'Alice Carter')
+      .send({
+        notes: 'Stale note edit',
+        expectedUpdatedAt: loadedUpdatedAt,
+      });
+    expect(stalePatch.status).toBe(409);
+
+    // The logged visit is preserved
+    const after = await request(visitApp).get('/api/timers?engineerId=fse-alice');
+    const refreshedLhr = (after.body as TrackerItemWithStatus[]).find((p) => p.id === lhr.id)!;
+    expect(refreshedLhr.lastActivityDate).toBe('2026-12-07');
+    expect(refreshedLhr.status).toBe('Active');
+  });
+
+  it('requires airportCode for all airside categories and returns 400 for non-string fields (F6, F8)', async () => {
+    const app = createApp(store);
+
+    const missingCode = await request(app).post('/api/timers').send({
+      title: 'Unnamed Airport Pass',
+      category: 'Airport Pass',
+      engineerId: 'fse-alice',
+      mode: 'Inactivity',
+      intervalDays: 60,
+      warningDays: 21,
+      lastActivityDate: '2026-12-07',
+    });
+    expect(missingCode.status).toBe(400);
+    expect(missingCode.body.error).toMatch(/Airport code is required/i);
+
+    const nonStringTitle = await request(app).post('/api/timers').send({
+      title: 12345,
+      category: 'Other',
+      engineerId: 'fse-alice',
+      mode: 'FixedExpiry',
+      warningDays: 14,
+      expiryDate: '2027-06-01',
+    });
+    expect(nonStringTitle.status).toBe(400);
+    expect(nonStringTitle.body.error).toMatch(/title must be a string/i);
+
+    const nonStringNotes = await request(app).post('/api/timers').send({
+      title: 'Valid Title',
+      category: 'Other',
+      engineerId: 'fse-alice',
+      mode: 'FixedExpiry',
+      warningDays: 14,
+      expiryDate: '2027-06-01',
+      notes: { bad: true },
+    });
+    expect(nonStringNotes.status).toBe(400);
+    expect(nonStringNotes.body.error).toMatch(/notes must be a string/i);
+  });
 });

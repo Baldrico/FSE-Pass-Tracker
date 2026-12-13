@@ -23,7 +23,7 @@ describe('JsonStore & dynamic seed', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('auto-seeds when store.json does not exist with 30 FSEs, 41 templates, and all 6 urgency tiers', () => {
+  it('auto-seeds when store.json does not exist with 30 FSEs, 39 templates (16 UK airports), and all 6 urgency tiers', () => {
     expect(fs.existsSync(storePath)).toBe(false);
     const store = new JsonStore(storePath, fixedNow);
 
@@ -34,8 +34,8 @@ describe('JsonStore & dynamic seed', () => {
     expect('role' in users[0]).toBe(false);
 
     const templates = store.getTemplates();
-    expect(templates).toHaveLength(41);
-    expect(templates.filter((t) => t.category === 'Airport Pass')).toHaveLength(18);
+    expect(templates).toHaveLength(39);
+    expect(templates.filter((t) => t.category === 'Airport Pass')).toHaveLength(16);
     expect(templates.filter((t) => t.category === 'Airside Driving Permit')).toHaveLength(1);
     expect(templates.filter((t) => t.category === 'Airside Van Pass')).toHaveLength(1);
     expect(templates.filter((t) => t.category === 'Security Clearance')).toHaveLength(5);
@@ -159,7 +159,19 @@ describe('JsonStore & dynamic seed', () => {
           email: 'fse-alice@example.test',
         },
       ],
-      templates: [],
+      templates: [
+        {
+          id: 'tpl-retired-site',
+          name: 'Retired Site (XXX) Airside Pass',
+          category: 'Airport Pass',
+          airportCode: 'XXX',
+          airportName: 'Retired Site',
+          mode: 'Inactivity',
+          defaultIntervalDays: 60,
+          defaultWarningDays: 21,
+          description: 'Retired',
+        },
+      ],
       items: [],
       auditLog: [],
     };
@@ -174,5 +186,7 @@ describe('JsonStore & dynamic seed', () => {
         email: 'fse-alice@example.test',
       },
     ]);
+    expect(store.getTemplates().some((t) => t.id === 'tpl-retired-site')).toBe(false);
+    expect(store.getTemplates()).toHaveLength(39);
   });
 });

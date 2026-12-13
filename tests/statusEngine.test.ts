@@ -8,6 +8,8 @@ import {
   diffDays,
   DomainValidationError,
   isValidIsoDate,
+  resolveTimerSchedule,
+  todayIso,
 } from '../src/domain/statusEngine';
 import type { TrackerItem } from '../src/types/tracker';
 
@@ -142,5 +144,69 @@ describe('statusEngine', () => {
       '2026-12-07'
     );
     expect(renewed).toEqual({ lastActivityDate: '2026-12-07', expiryDate: '2027-12-07' });
+  });
+
+  it('rejects future lastActivityDate for Inactivity timers in resolveTimerSchedule (F4)', () => {
+    expect(() =>
+      resolveTimerSchedule(
+        {
+          mode: 'Inactivity',
+          intervalDays: 90,
+          lastActivityDate: '2027-06-01',
+        },
+        '2026-12-07'
+      )
+    ).toThrow(DomainValidationError);
+
+    expect(
+      resolveTimerSchedule(
+        {
+          mode: 'Inactivity',
+          intervalDays: 90,
+          lastActivityDate: '2026-12-07',
+        },
+        '2026-12-07'
+      )
+    ).toEqual({ lastActivityDate: '2026-12-07', expiryDate: '2027-03-07' });
+  });
+
+  it('rejects renewal with newExpiryDate on or before completionDate (F5)', () => {
+    const fixedTimer: TrackerItem = {
+      ...basePass,
+      category: 'Vehicle',
+      airportCode: null,
+      airportName: null,
+      mode: 'FixedExpiry',
+      intervalDays: 365,
+      warningDays: 30,
+      lastActivityDate: '2025-12-07',
+      expiryDate: '2026-12-07',
+    };
+
+    expect(() =>
+      applyRenewalToTimer(
+        fixedTimer,
+        { newExpiryDate: '2020-01-01', completionDate: '2026-12-07' },
+        '2026-12-07'
+      )
+    ).toThrow(DomainValidationError);
+
+    expect(() =>
+      applyRenewalToTimer(
+        fixedTimer,
+        { newExpiryDate: '2026-12-07', completionDate: '2026-12-07' },
+        '2026-12-07'
+      )
+    ).toThrow(DomainValidationError);
+  });
+
+  it('computes todayIso in Europe/London during BST without affecting UTC addDays math (F7)', () => {
+    // 23:30 UTC on 30 June is 00:30 BST on 1 July in London
+    expect(todayIso(new Date('2027-06-30T23:30:00.000Z'))).toBe('2027-07-01');
+    // GMT winter time remains identical to UTC
+    expect(todayIso(new Date('2026-12-07T23:30:00.000Z'))).toBe('2026-12-07');
+    // Calendar date math stays pure UTC across UK BST transitions
+    expect(addDays('2027-06-30', 1)).toBe('2027-07-01');
+    expect(addDays('2027-03-28', 1)).toBe('2027-03-29');
   });
 });

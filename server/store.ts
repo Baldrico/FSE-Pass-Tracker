@@ -42,6 +42,22 @@ export class NotFoundError extends Error {
   }
 }
 
+export class ConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'ConflictError';
+  }
+}
+
+function assertOptionalString(value: unknown, fieldName: string): string | null | undefined {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== 'string') {
+    throw new DomainValidationError(`${fieldName} must be a string.`);
+  }
+  return value.trim();
+}
+
 const VALID_CATEGORIES = new Set<string>(TIMER_CATEGORIES);
 const VALID_MODES = new Set<string>(TIMER_MODES);
 
@@ -111,13 +127,8 @@ export class JsonStore {
           email: u.email,
         }));
 
-      // Migration 2: Backfill any newly added default templates by ID without overwriting live data.
-      const existingTemplateIds = new Set(parsed.templates.map((t) => t.id));
-      for (const tpl of buildDefaultTemplates()) {
-        if (!existingTemplateIds.has(tpl.id)) {
-          parsed.templates.push(tpl);
-        }
-      }
+      // Migration 2: Keep built-in templates synced with current defaults without touching live timers.
+      parsed.templates = buildDefaultTemplates();
       return parsed;
     }
     const seeded = buildSeedStore(this.today());
@@ -315,7 +326,8 @@ export class JsonStore {
 
   createTimer(input: CreateTimerInput, actor: ActorContext): TrackerItemWithStatus {
     const today = this.today();
-    const title = input.title?.trim();
+    const rawTitle = assertOptionalString(input.title, 'title');
+    const title = rawTitle ?? '';
     if (!title) {
       throw new DomainValidationError('Timer title is required.');
     }
@@ -329,8 +341,15 @@ export class JsonStore {
     assertValidMode(input.mode);
     assertValidOptionalInterval(input.intervalDays);
 
-    const airportCode = input.airportCode ? input.airportCode.trim().toUpperCase() : null;
-    const airportName = input.airportName ? input.airportName.trim() : null;
+    const rawAirportCode = assertOptionalString(input.airportCode, 'airportCode');
+    const rawAirportName = assertOptionalString(input.airportName, 'airportName');
+    const rawNotes = assertOptionalString(input.notes, 'notes');
+    const airportCode = rawAirportCode ? rawAirportCode.toUpperCase() : null;
+    const airportName = rawAirportName || null;
+
+    if (isAirsideCategory(input.category) && !airportCode) {
+      throw new DomainValidationError('Airport code is required for airside passes and permits.');
+    }
     this.assertNoDuplicateAirportPass(engineer.id, input.category, airportCode);
 
     if (!Number.isInteger(input.warningDays) || input.warningDays < 0) {
@@ -338,12 +357,15 @@ export class JsonStore {
     }
 
     const intervalDays = input.intervalDays ?? null;
-    const { lastActivityDate, expiryDate } = resolveTimerSchedule({
-      mode: input.mode,
-      intervalDays,
-      lastActivityDate: input.lastActivityDate ?? (input.mode === 'Inactivity' ? today : null),
-      expiryDate: input.expiryDate,
-    });
+    const { lastActivityDate, expiryDate } = resolveTimerSchedule(
+      {
+        mode: input.mode,
+        intervalDays,
+        lastActivityDate: input.lastActivityDate ?? (input.mode === 'Inactivity' ? today : null),
+        expiryDate: input.expiryDate,
+      },
+      today
+    );
 
     const item: TrackerItem = {
       id: `item-${crypto.randomUUID()}`,
@@ -358,7 +380,7 @@ export class JsonStore {
       warningDays: input.warningDays,
       lastActivityDate,
       expiryDate,
-      notes: input.notes?.trim() ?? '',
+      notes: rawNotes ?? '',
       isArchived: false,
       updatedAt: this.nowIso(),
       updatedBy: actor.name,
@@ -385,6 +407,17 @@ export class JsonStore {
       throw new NotFoundError(`Timer "${id}" not found.`);
     }
 
+    if (input.expectedUpdatedAt !== undefined) {
+      if (typeof input.expectedUpdatedAt !== 'string') {
+        throw new DomainValidationError('expectedUpdatedAt must be a string.');
+      }
+      if (input.expectedUpdatedAt !== item.updatedAt) {
+        throw new ConflictError(
+          'This timer was updated since you opened it. Close and reopen to load the latest details before saving.'
+        );
+      }
+    }
+
     const previousExpiry = item.expiryDate;
     const nextEngineerId = input.engineerId ?? item.engineerId;
     const engineer = this.data.users.find((u) => u.id === nextEngineerId);
@@ -394,19 +427,20 @@ export class JsonStore {
 
     const nextCategory = input.category ?? item.category;
     assertValidCategory(nextCategory);
-    const nextAirportCode =
-      input.airportCode !== undefined
-        ? input.airportCode
-          ? input.airportCode.trim().toUpperCase()
-          : null
-        : item.airportCode;
-    const nextAirportName =
-      input.airportName !== undefined
-        ? input.airportName
-          ? input.airportName.trim()
-          : null
-        : item.airportName;
 
+    const rawAirportCode = assertOptionalString(input.airportCode, 'airportCode');
+    const rawAirportName = assertOptionalString(input.airportName, 'airportName');
+    const rawTitle = assertOptionalString(input.title, 'title');
+    const rawNotes = assertOptionalString(input.notes, 'notes');
+
+    const nextAirportCode =
+      rawAirportCode !== undefined ? (rawAirportCode ? rawAirportCode.toUpperCase() : null) : item.airportCode;
+    const nextAirportName =
+      rawAirportName !== undefined ? (rawAirportName || null) : item.airportName;
+
+    if (isAirsideCategory(nextCategory) && !nextAirportCode) {
+      throw new DomainValidationError('Airport code is required for airside passes and permits.');
+    }
     this.assertNoDuplicateAirportPass(engineer.id, nextCategory, nextAirportCode, item.id);
 
     const nextMode = input.mode ?? item.mode;
@@ -420,15 +454,18 @@ export class JsonStore {
     }
 
     const { lastActivityDate: nextLastActivityDate, expiryDate: nextExpiryDate } =
-      resolveTimerSchedule({
-        mode: nextMode,
-        intervalDays: nextIntervalDays,
-        lastActivityDate:
-          input.lastActivityDate !== undefined ? input.lastActivityDate : item.lastActivityDate,
-        expiryDate: input.expiryDate ?? item.expiryDate,
-      });
+      resolveTimerSchedule(
+        {
+          mode: nextMode,
+          intervalDays: nextIntervalDays,
+          lastActivityDate:
+            input.lastActivityDate !== undefined ? input.lastActivityDate : item.lastActivityDate,
+          expiryDate: input.expiryDate ?? item.expiryDate,
+        },
+        today
+      );
 
-    const nextTitle = input.title !== undefined ? input.title.trim() : item.title;
+    const nextTitle = rawTitle !== undefined ? (rawTitle ?? '') : item.title;
     if (!nextTitle) {
       throw new DomainValidationError('Timer title cannot be empty.');
     }
@@ -444,8 +481,8 @@ export class JsonStore {
     item.warningDays = nextWarningDays;
     item.lastActivityDate = nextLastActivityDate;
     item.expiryDate = nextExpiryDate;
-    if (input.notes !== undefined) {
-      item.notes = input.notes.trim();
+    if (rawNotes !== undefined) {
+      item.notes = rawNotes ?? '';
     }
     item.updatedAt = this.nowIso();
     item.updatedBy = actor.name;
@@ -457,7 +494,7 @@ export class JsonStore {
       actor,
       previousExpiryDate: previousExpiry,
       newExpiryDate: item.expiryDate,
-      notes: input.notes?.trim() || 'Timer details updated.',
+      notes: (rawNotes && rawNotes.length > 0 ? rawNotes : null) || 'Timer details updated.',
     });
     this.persist(this.data);
     return computeTimerStatus(item, today);
@@ -492,6 +529,7 @@ export class JsonStore {
       throw new NotFoundError(`Active timer "${id}" not found.`);
     }
 
+    const rawNotes = assertOptionalString(input.notes, 'notes');
     const previousExpiry = item.expiryDate;
     const { updatedFields, actionType } = applyVisitToTimer(item, input, today);
 
@@ -508,7 +546,7 @@ export class JsonStore {
       previousExpiryDate: previousExpiry,
       newExpiryDate: item.expiryDate,
       notes:
-        input.notes?.trim() ||
+        (rawNotes && rawNotes.length > 0 ? rawNotes : null) ||
         (actionType === 'Unpark' ? 'Pass unparked via airside swipe.' : 'Airside visit logged.'),
     });
     this.persist(this.data);
@@ -522,6 +560,7 @@ export class JsonStore {
       throw new NotFoundError(`Active timer "${id}" not found.`);
     }
 
+    const rawNotes = assertOptionalString(input.notes, 'notes');
     const previousExpiry = item.expiryDate;
     const updatedFields = applyRenewalToTimer(item, input, today);
 
@@ -537,7 +576,7 @@ export class JsonStore {
       actor,
       previousExpiryDate: previousExpiry,
       newExpiryDate: item.expiryDate,
-      notes: input.notes?.trim() || 'Compliance timer renewed.',
+      notes: (rawNotes && rawNotes.length > 0 ? rawNotes : null) || 'Compliance timer renewed.',
     });
     this.persist(this.data);
     return computeTimerStatus(item, today);

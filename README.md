@@ -6,7 +6,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 
 ## How It Works
 
-- **Read-Only RRC Matrix by Default:** Opening the app with no saved FSE lands directly on the read-only **RRC Matrix** with no login wall or blocking user picker. Coordinators can immediately view priority cards, filter by Airport, Category (defaults to `Airside All`), Status (`All`, `Live`, `Expiring Soon`, `Due Today`, `Overdue`), or Engineer search, and switch between the **Dispatch Table** and the **Airport × FSE Grid** (`30 FSEs × 18 UK Airports`). Clicking the top-bar status pills (`Expiring Soon`, `Due Today`, `Parked / Expired`) jumps straight to the filtered Dispatch Table.
+- **Read-Only RRC Matrix by Default:** Opening the app with no saved FSE lands directly on the read-only **RRC Matrix** with no login wall or blocking user picker. Coordinators can immediately view priority cards, filter by Airport, Category (defaults to `Airside All`), Status (`All`, `Live`, `Expiring Soon`, `Due Today`, `Overdue`), or Engineer search, and switch between the **Dispatch Table** and the **Airport × FSE Grid** (`30 FSEs × 16 UK Airports`). Clicking the top-bar status pills (`Expiring Soon`, `Due Today`, `Parked / Expired`) jumps straight to the filtered Dispatch Table.
 - **FSE-Only User Profiles:** Only Field Service Engineers have user profiles (`name`, `region`, `email`) — there are no RRC user accounts or roles. FSEs pick their name from the top-bar **Active User** dropdown or when clicking **FSE Timers** (which opens a searchable, dismissible FSE picker). Selection persists in `localStorage` (`fse-active-user`), and clicking the top-left **FSE Pass Tracker** header resets the session back to the read-only RRC Matrix.
 - **FSE Timers (Self-Service):** Once an FSE is selected, **FSE Timers** displays their airport passes and compliance timers with:
   - **Two-Tap `Log Visit Today`:** Requires a second tap (`Confirm for <Engineer>`) to prevent accidental swipes.
@@ -21,7 +21,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 ## Tracked Timer Types & 6-Tier Urgency System
 
 ### Timer Categories
-- **Airport Pass (`Inactivity`):** Resets on airside swipe (e.g. 30 / 60 / 90-day inactivity windows across 18 UK airports, default 21-day warning).
+- **Airport Pass (`Inactivity`):** Resets on airside swipe (e.g. 30 / 60 / 90-day inactivity windows across 16 UK airports, default 21-day warning).
 - **Airside Driving Permit (`FixedExpiry`):** 3-year permit per airport (`ADP` tag).
 - **Airside Van Pass (`FixedExpiry`):** 1-year pass per airport (`Van` tag).
 - **Security Clearance (`FixedExpiry`):** CTC / SC / Counter-Terrorist and background clearances.
@@ -70,7 +70,7 @@ npm run dev
 | `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, Express API, React UI smoke tests) |
 | `npm run build` | TypeScript strict check (`tsc --noEmit`) + Vite production build (`dist/`) |
 | `npm start` | Start production Express server serving both `/api/*` and built `dist/` on `:3001` |
-| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 18 UK airports) |
+| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 16 UK airports) |
 
 ---
 

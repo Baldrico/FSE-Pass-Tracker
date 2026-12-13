@@ -13,7 +13,7 @@ import { todayIso } from './domain/statusEngine';
 import { ActivityLogPage } from './pages/ActivityLogPage';
 import { MyTimersPage } from './pages/MyTimersPage';
 import { RrcMatrixPage, type MatrixQuickFilter } from './pages/RrcMatrixPage';
-import { apiDataService, type IDataService } from './services/DataService';
+import { apiDataService, DataServiceError, type IDataService } from './services/DataService';
 import type {
   ActivityLogEntry,
   ActorContext,
@@ -82,6 +82,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [toast, setToast] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const actionErrorRef = useRef<HTMLDivElement | null>(null);
 
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
@@ -114,6 +115,12 @@ export function App({ dataService = apiDataService }: AppProps) {
   }, []);
 
   useEffect(() => clearToast, [clearToast]);
+
+  useEffect(() => {
+    if (actionError) {
+      actionErrorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [actionError]);
 
   const handleResetSession = useCallback(() => {
     clearSavedUserId();
@@ -151,6 +158,26 @@ export function App({ dataService = apiDataService }: AppProps) {
     setTimers(t);
     setAuditLog(log);
   }, [dataService]);
+
+  useEffect(() => {
+    if (loading) return;
+    const refreshSilently = () => {
+      void refreshTimersAndAudit().catch(() => {
+        // Ignore transient background refresh errors; next tick or interaction will retry.
+      });
+    };
+    const intervalId = window.setInterval(refreshSilently, 60_000);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshSilently();
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      window.clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [loading, refreshTimersAndAudit]);
 
   useEffect(() => {
     let mounted = true;
@@ -273,9 +300,16 @@ export function App({ dataService = apiDataService }: AppProps) {
 
   const handleUpdateTimer = async (id: string, input: UpdateTimerInput) => {
     if (!actor) return;
-    await dataService.updateTimer(id, input, actor);
-    await refreshTimersAndAudit();
-    showToast('Timer updated');
+    try {
+      await dataService.updateTimer(id, input, actor);
+      await refreshTimersAndAudit();
+      showToast('Timer updated');
+    } catch (err) {
+      if (err instanceof DataServiceError && err.status === 409) {
+        void refreshTimersAndAudit().catch(() => {});
+      }
+      throw err;
+    }
   };
 
   const handleArchiveTimer = async (id: string) => {
@@ -289,7 +323,6 @@ export function App({ dataService = apiDataService }: AppProps) {
     const created = await dataService.createUser(input);
     const updatedUsers = await dataService.getUsers();
     setUsers(sortUsersByName(updatedUsers));
-    handleSelectActiveUser(created.id);
     showToast(`Added ${created.name}`);
   };
 
@@ -349,6 +382,7 @@ export function App({ dataService = apiDataService }: AppProps) {
       <main className="mx-auto max-w-7xl px-4 pt-8 pb-12">
         {actionError && (
           <div
+            ref={actionErrorRef}
             role="alert"
             className="tier-red mb-4 flex items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium"
           >

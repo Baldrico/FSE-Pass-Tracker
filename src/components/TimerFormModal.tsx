@@ -101,6 +101,7 @@ export function TimerFormModal({
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const categoryMenuRef = useRef<HTMLDivElement | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [confirmArchive, setConfirmArchive] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -209,26 +210,67 @@ export function TimerFormModal({
     setSubmitting(true);
     try {
       const airside = isAirsideCategory(category);
+      const normalizedTitle = title.trim();
+      const normalizedAirportCode =
+        airside && airportCode.trim() ? airportCode.trim().toUpperCase() : null;
+      const normalizedAirportName =
+        airside && airportName.trim() ? airportName.trim() : null;
+      const normalizedInterval = intervalDays > 0 ? Number(intervalDays) : null;
+      const normalizedWarning = Number(warningDays);
+      const normalizedNotes = notes.trim();
       // On creation, fixed-expiry airside permits store Pass Issue Date in lastActivityDate
       // so the audit trail records when the 3-year ADP / 1-year Van Pass was issued.
       const resolvedLastActivity = (showIssueDate ? issueDate : lastActivityDate) || null;
-      const payload: CreateTimerInput = {
-        title: title.trim(),
-        category,
-        airportCode: airside && airportCode.trim() ? airportCode.trim().toUpperCase() : null,
-        airportName: airside && airportName.trim() ? airportName.trim() : null,
-        engineerId,
-        mode,
-        intervalDays: intervalDays > 0 ? Number(intervalDays) : null,
-        warningDays: Number(warningDays),
-        lastActivityDate: resolvedLastActivity,
-        expiryDate: mode === 'FixedExpiry' ? expiryDate : undefined,
-        notes: notes.trim(),
-      };
 
       if (isEdit && existingItem && onUpdate) {
-        await onUpdate(existingItem.id, payload);
+        const patch: UpdateTimerInput = {
+          expectedUpdatedAt: existingItem.updatedAt,
+        };
+        if (normalizedTitle !== existingItem.title) patch.title = normalizedTitle;
+        if (category !== existingItem.category) patch.category = category;
+        if (normalizedAirportCode !== existingItem.airportCode) {
+          patch.airportCode = normalizedAirportCode;
+        }
+        if (normalizedAirportName !== existingItem.airportName) {
+          patch.airportName = normalizedAirportName;
+        }
+        if (engineerId !== existingItem.engineerId) patch.engineerId = engineerId;
+        if (mode !== existingItem.mode) patch.mode = mode;
+        if (normalizedInterval !== existingItem.intervalDays) {
+          patch.intervalDays = normalizedInterval;
+        }
+        if (normalizedWarning !== existingItem.warningDays) {
+          patch.warningDays = normalizedWarning;
+        }
+        if (mode === 'Inactivity') {
+          if (resolvedLastActivity !== existingItem.lastActivityDate) {
+            patch.lastActivityDate = resolvedLastActivity;
+          }
+        } else {
+          if (expiryDate !== existingItem.expiryDate) {
+            patch.expiryDate = expiryDate;
+          }
+          if (mode !== existingItem.mode && resolvedLastActivity !== existingItem.lastActivityDate) {
+            patch.lastActivityDate = resolvedLastActivity;
+          }
+        }
+        if (normalizedNotes !== existingItem.notes) patch.notes = normalizedNotes;
+
+        await onUpdate(existingItem.id, patch);
       } else {
+        const payload: CreateTimerInput = {
+          title: normalizedTitle,
+          category,
+          airportCode: normalizedAirportCode,
+          airportName: normalizedAirportName,
+          engineerId,
+          mode,
+          intervalDays: normalizedInterval,
+          warningDays: normalizedWarning,
+          lastActivityDate: resolvedLastActivity,
+          expiryDate: mode === 'FixedExpiry' ? expiryDate : undefined,
+          notes: normalizedNotes,
+        };
         await onCreate(payload);
       }
       onClose();
@@ -557,7 +599,7 @@ export function TimerFormModal({
                     id="timer-airport-code"
                     type="text"
                     maxLength={4}
-                    required={isFixedAirsidePermit(category)}
+                    required={isAirsideCategory(category)}
                     value={airportCode}
                     onChange={(e) => setAirportCode(e.target.value.toUpperCase())}
                     placeholder="LHR"
@@ -634,6 +676,7 @@ export function TimerFormModal({
                   id="timer-last-activity"
                   type="date"
                   required
+                  max={today}
                   value={lastActivityDate}
                   onChange={(e) => setLastActivityDate(e.target.value)}
                   className={INPUT_CLASS}
@@ -691,17 +734,39 @@ export function TimerFormModal({
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-2">
             {isEdit && onArchive ? (
-              <button
-                type="button"
-                onClick={handleArchive}
-                disabled={submitting}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
-              >
-                <Trash2 className="h-4 w-4" />
-                Archive
-              </button>
+              confirmArchive ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleArchive}
+                    disabled={submitting}
+                    className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-rose-600 px-3 py-2 text-sm font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                    {submitting ? 'Archiving...' : 'Confirm Archive'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmArchive(false)}
+                    disabled={submitting}
+                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Keep
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmArchive(true)}
+                  disabled={submitting}
+                  className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-sm font-medium text-rose-700 hover:bg-rose-100"
+                >
+                  <Trash2 className="h-4 w-4" />
+                  Archive
+                </button>
+              )
             ) : (
               <span />
             )}

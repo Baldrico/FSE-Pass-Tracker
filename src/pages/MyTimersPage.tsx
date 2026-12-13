@@ -241,7 +241,9 @@ export function MyTimersPage({
           <div className="text-3xl leading-10 font-bold text-ink">{counts.soonCount}</div>
           <div className="text-[13px] text-muted">
             {counts.nextSoon
-              ? `Next: ${shortName(counts.nextSoon)} in ${counts.nextSoon.daysRemaining} days`
+              ? `Next: ${shortName(counts.nextSoon)} in ${counts.nextSoon.daysRemaining} ${
+                  counts.nextSoon.daysRemaining === 1 ? 'day' : 'days'
+                }`
               : 'Nothing inside its warning window'}
           </div>
         </div>
@@ -252,7 +254,9 @@ export function MyTimersPage({
           </div>
           <div className="text-[13px] text-muted">
             {counts.nextActive
-              ? `Soonest: ${shortName(counts.nextActive)} in ${counts.nextActive.daysRemaining} days`
+              ? `Soonest: ${shortName(counts.nextActive)} in ${counts.nextActive.daysRemaining} ${
+                  counts.nextActive.daysRemaining === 1 ? 'day' : 'days'
+                }`
               : 'No timers comfortably in date'}
           </div>
         </div>

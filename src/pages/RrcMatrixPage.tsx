@@ -125,6 +125,34 @@ export function RrcMatrixPage({
 
   const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
 
+  /** Union of template airports and any custom airport codes present on live timers. */
+  const airportOptions = useMemo(() => {
+    const byCode = new Map<
+      string,
+      { code: string; name: string; defaultIntervalDays: number | null }
+    >();
+    for (const tpl of airportTemplates) {
+      if (!tpl.airportCode) continue;
+      byCode.set(tpl.airportCode.toUpperCase(), {
+        code: tpl.airportCode.toUpperCase(),
+        name: tpl.airportName ?? tpl.airportCode.toUpperCase(),
+        defaultIntervalDays: tpl.defaultIntervalDays,
+      });
+    }
+    for (const t of timers) {
+      if (!t.airportCode) continue;
+      const code = t.airportCode.toUpperCase();
+      if (!byCode.has(code)) {
+        byCode.set(code, {
+          code,
+          name: t.airportName?.trim() || code,
+          defaultIntervalDays: t.mode === 'Inactivity' ? t.intervalDays : null,
+        });
+      }
+    }
+    return Array.from(byCode.values()).sort((a, b) => a.code.localeCompare(b.code));
+  }, [airportTemplates, timers]);
+
   // The Airport x FSE grid only displays airside categories; clamp non-airside table filters back to "Airside All".
   const gridCategoryScope: GridCategoryScope =
     categoryFilter !== 'All' &&
@@ -143,7 +171,8 @@ export function RrcMatrixPage({
         t.airportCode &&
         matchesStatusFilter(t, 'Live')
       ) {
-        map.set(t.airportCode, (map.get(t.airportCode) ?? 0) + 1);
+        const code = t.airportCode.toUpperCase();
+        map.set(code, (map.get(code) ?? 0) + 1);
       }
     }
     return map;
@@ -154,7 +183,7 @@ export function RrcMatrixPage({
     return timers
       .filter((t) => {
         if (!matchesCategoryFilter(t.category, categoryFilter)) return false;
-        if (airportFilter !== 'All' && t.airportCode !== airportFilter) return false;
+        if (airportFilter !== 'All' && t.airportCode?.toUpperCase() !== airportFilter) return false;
         if (!matchesStatusFilter(t, statusFilter)) return false;
         if (!q) return true;
         return (
@@ -168,12 +197,12 @@ export function RrcMatrixPage({
       .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate));
   }, [timers, categoryFilter, airportFilter, statusFilter, search]);
 
-  const visibleAirportTemplates = useMemo(
+  const visibleAirports = useMemo(
     () =>
       airportFilter === 'All'
-        ? airportTemplates
-        : airportTemplates.filter((t) => t.airportCode === airportFilter),
-    [airportTemplates, airportFilter]
+        ? airportOptions
+        : airportOptions.filter((a) => a.code === airportFilter),
+    [airportOptions, airportFilter]
   );
 
   const passLookup = useMemo(() => {
@@ -183,7 +212,7 @@ export function RrcMatrixPage({
       if (!matchesCategoryFilter(t.category, gridCategoryScope)) continue;
       if (!matchesStatusFilter(t, statusFilter)) continue;
 
-      const key = `${t.engineerId}:${t.airportCode}`;
+      const key = `${t.engineerId}:${t.airportCode.toUpperCase()}`;
       const list = map.get(key) ?? [];
       list.push(t);
       map.set(key, list);
@@ -229,7 +258,7 @@ export function RrcMatrixPage({
         <div>
           <h2 className="text-3xl font-bold tracking-tight text-ink">RRC Dispatch</h2>
           <p className="mt-1 text-[15px] text-muted">
-            Airside pass cover across {users.length} FSEs and {airportTemplates.length} UK airports
+            Airside pass cover across {users.length} FSEs and {airportOptions.length} UK airports
           </p>
         </div>
       </div>
@@ -281,10 +310,10 @@ export function RrcMatrixPage({
             onChange={(e) => setAirportFilter(e.target.value)}
             className={CONTROL_CLASS}
           >
-            <option value="All">All airports ({airportTemplates.length})</option>
-            {airportTemplates.map((t) => (
-              <option key={t.airportCode} value={t.airportCode!}>
-                {t.airportCode} — {t.airportName} ({liveCountsByAirport.get(t.airportCode!) ?? 0} live)
+            <option value="All">All airports ({airportOptions.length})</option>
+            {airportOptions.map((a) => (
+              <option key={a.code} value={a.code}>
+                {a.code} — {a.name} ({liveCountsByAirport.get(a.code) ?? 0} live)
               </option>
             ))}
           </select>
@@ -421,10 +450,12 @@ export function RrcMatrixPage({
                   <th className="sticky left-0 z-10 bg-surface px-3 py-3 text-left font-semibold text-muted">
                     FSE ({filteredFsesForGrid.length})
                   </th>
-                  {visibleAirportTemplates.map((tpl) => (
-                    <th key={tpl.airportCode} className="px-1 py-3 text-center whitespace-nowrap">
-                      <div className="font-mono font-bold">{tpl.airportCode}</div>
-                      <div className="text-[11px] font-normal text-muted">{tpl.defaultIntervalDays}d</div>
+                  {visibleAirports.map((airport) => (
+                    <th key={airport.code} className="px-1 py-3 text-center whitespace-nowrap">
+                      <div className="font-mono font-bold">{airport.code}</div>
+                      <div className="text-[11px] font-normal text-muted">
+                        {airport.defaultIntervalDays ? `${airport.defaultIntervalDays}d` : 'Custom'}
+                      </div>
                     </th>
                   ))}
                 </tr>
@@ -436,14 +467,14 @@ export function RrcMatrixPage({
                       <div className="text-sm font-semibold text-ink">{fse.name}</div>
                       <div className="text-xs text-muted">{fse.region}</div>
                     </td>
-                    {visibleAirportTemplates.map((tpl) => {
-                      const cellPasses = passLookup.get(`${fse.id}:${tpl.airportCode}`) ?? [];
+                    {visibleAirports.map((airport) => {
+                      const cellPasses = passLookup.get(`${fse.id}:${airport.code}`) ?? [];
                       const showTypePrefix =
                         gridCategoryScope === 'Airside All' &&
                         (cellPasses.length > 1 ||
                           cellPasses.some((p) => p.category !== 'Airport Pass'));
                       return (
-                        <td key={tpl.airportCode} className="px-1 py-1.5 text-center align-middle">
+                        <td key={airport.code} className="px-1 py-1.5 text-center align-middle">
                           {cellPasses.length > 0 ? (
                             <div className="flex flex-col items-center gap-1">
                               {cellPasses.map((pass) => (

@@ -4,7 +4,19 @@
  */
 import { Fragment, useMemo, useState } from 'react';
 import { History, Search } from 'lucide-react';
+import { todayIso } from '../domain/statusEngine';
 import type { ActivityActionType, ActivityLogEntry, UserProfile } from '../types/tracker';
+
+const BACKDATABLE_ACTIONS = new Set<ActivityActionType>(['Visit', 'Unpark', 'Renewal']);
+
+function isBackdatedEntry(entry: ActivityLogEntry, loggedDay: string): boolean {
+  return BACKDATABLE_ACTIONS.has(entry.actionType) && entry.activityDate !== loggedDay;
+}
+
+function loggedDayIso(loggedTimestamp: string): string {
+  const parsed = new Date(loggedTimestamp);
+  return Number.isNaN(parsed.getTime()) ? loggedTimestamp.slice(0, 10) : todayIso(parsed);
+}
 
 interface ActivityLogPageProps {
   entries: ActivityLogEntry[];
@@ -59,7 +71,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
   const groups = useMemo(() => {
     const map = new Map<string, ActivityLogEntry[]>();
     for (const e of filtered) {
-      const day = e.loggedTimestamp.slice(0, 10);
+      const day = loggedDayIso(e.loggedTimestamp);
       const list = map.get(day);
       if (list) list.push(e);
       else map.set(day, [e]);
@@ -148,7 +160,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
               </tr>
             ) : (
               groups.map(([day, dayEntries]) => {
-                const backdatedCount = dayEntries.filter((e) => e.activityDate !== day).length;
+                const backdatedCount = dayEntries.filter((e) => isBackdatedEntry(e, day)).length;
                 return (
                   <Fragment key={day}>
                     <tr className="border-t border-line bg-sunken/60">
@@ -161,7 +173,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
                       </th>
                     </tr>
                     {dayEntries.map((entry) => {
-                      const isBackdated = entry.activityDate !== day;
+                      const isBackdated = isBackdatedEntry(entry, day);
                       return (
                         <tr key={entry.id} className="border-t border-line align-top hover:bg-sunken/50">
                           <td className="px-5 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
