@@ -101,27 +101,20 @@ describe('statusEngine', () => {
     expect(res.updatedFields.expiryDate).toBe('2027-02-03');
   });
 
-  it('blocks regular visits on Parked passes and validates unpark visit dates', () => {
+  it('records a visit on a Parked pass as a normal visit that reactivates it', () => {
+    const parked = { ...basePass, lastActivityDate: '2026-09-01', expiryDate: '2026-10-31' };
+    const res = applyVisitToTimer(parked, { activityDate: '2026-12-07' }, '2026-12-07');
+    expect(res).toEqual({
+      actionType: 'Visit',
+      updatedFields: { lastActivityDate: '2026-12-07', expiryDate: '2027-02-05' },
+    });
+  });
+
+  it('still rejects visits dated in the future', () => {
     const parked = { ...basePass, lastActivityDate: '2026-09-01', expiryDate: '2026-10-31' };
     expect(() =>
-      applyVisitToTimer(parked, { activityDate: '2026-12-07', isUnpark: false }, '2026-12-07')
+      applyVisitToTimer(parked, { activityDate: '2026-12-08' }, '2026-12-07')
     ).toThrow(DomainValidationError);
-    expect(() =>
-      applyVisitToTimer(parked, { activityDate: '2026-09-15', isUnpark: true }, '2026-12-07')
-    ).toThrow(DomainValidationError);
-    expect(() =>
-      applyVisitToTimer(parked, { activityDate: '2026-12-08', isUnpark: true }, '2026-12-07')
-    ).toThrow(DomainValidationError);
-
-    const unparked = applyVisitToTimer(
-      parked,
-      { activityDate: '2026-12-06', isUnpark: true },
-      '2026-12-07'
-    );
-    expect(unparked).toEqual({
-      actionType: 'Unpark',
-      updatedFields: { lastActivityDate: '2026-12-06', expiryDate: '2027-02-04' },
-    });
   });
 
   it('allows renewing an Expired FixedExpiry compliance item directly', () => {

@@ -11,10 +11,10 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 - **FSE Timers (Self-Service):** Once an FSE is selected, **FSE Timers** displays their airport passes and compliance timers with:
   - **Two-Tap `Log Visit Today`:** Requires a second tap (`Confirm for <Engineer>`) to prevent accidental swipes. A toast then offers **Undo** for 8 seconds, which reverses the visit if the timer hasn't changed since (the reversal is recorded in the Activity Log, not erased).
   - **Backdate Visit:** Record a recent airside swipe with audit tracking of `activityDate` vs. `loggedTimestamp`.
-  - **Parked Pass Unpark Guard:** `Parked` airport passes replace `Log Visit Today` with **Log Unpark Visit**, requiring confirmation that the Pass Department arranged the airport unpark and rejecting stale dates where `visitDate + intervalDays < today`.
+  - **Parked Passes:** `Parked` airport passes show `Log Visit`. Logging any visit (today or backdated) reactivates the pass, so there is no separate unpark step.
   - **Renew, Add, Edit & Archive:** Manage fixed-expiry compliance timers and airside permits using a grouped **Quick-Fill from Template** picker and icon-coded category selector, with reassignment warnings if changing a timer's owner.
 - **FSE User Management:** Add or delete FSE profiles via the top-bar **Users** modal. Deleting an FSE archives their active timers while preserving Activity Log history.
-- **Immutable Activity Log:** Records every creation, visit, unpark, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
+- **Immutable Activity Log:** Records every creation, visit, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
 
 ---
 

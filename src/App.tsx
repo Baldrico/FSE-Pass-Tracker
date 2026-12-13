@@ -323,9 +323,7 @@ export function App({ dataService = apiDataService }: AppProps) {
     await dataService.logVisit(visitModalItem.id, input, actor);
     await refreshTimersAndAudit();
     showToast(
-      input.isUnpark
-        ? `Unparked ${visitModalItem.title}`
-        : `Recorded visit on ${input.activityDate} for ${visitModalItem.title}`
+      `Recorded visit on ${input.activityDate} for ${visitModalItem.title}`
     );
   };
 

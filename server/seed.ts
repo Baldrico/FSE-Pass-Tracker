@@ -370,7 +370,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     fse: { id: string; name: string },
     airportCode: string,
     daysRemaining: number,
-    options?: { notes?: string; backdatedByDays?: number; hadUnpark?: boolean }
+    options?: { notes?: string; backdatedByDays?: number }
   ) => {
     const airport = airportByCode.get(airportCode)!;
     const expiryDate = addDays(today, daysRemaining);
@@ -401,26 +401,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     };
     items.push(item);
 
-    if (options?.hadUnpark) {
-      const priorExpired = addDays(lastActivityDate, -12);
-      auditLog.push({
-        id: `audit-${String(auditSeq++).padStart(4, '0')}`,
-        trackerItemId: id,
-        itemTitle: item.title,
-        category: item.category,
-        airportCode: item.airportCode,
-        engineerId: fse.id,
-        engineerName: fse.name,
-        actionType: 'Unpark',
-        activityDate: lastActivityDate,
-        loggedTimestamp,
-        loggedById: fse.id,
-        loggedByName: fse.name,
-        previousExpiryDate: priorExpired,
-        newExpiryDate: expiryDate,
-        notes: 'Pass Dept arranged airport unpark; swiped airside at terminal gate.',
-      });
-    } else {
+    {
       const prevExpiry = addDays(expiryDate, -25);
       auditLog.push({
         id: `audit-${String(auditSeq++).padStart(4, '0')}`,
@@ -645,7 +626,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   addAirportPass(alice, 'STN', 2, { notes: 'Needs swipe visit this week' });
   addAirportPass(alice, 'BHX', 0, { notes: 'Parks tonight if not swiped today' });
   addAirportPass(alice, 'CWL', -8, { notes: 'Parked while on annual leave — contact Pass Dept' });
-  addAirportPass(alice, 'BRS', 48, { hadUnpark: true });
+  addAirportPass(alice, 'BRS', 48);
   addAirportPass(alice, 'LCY', 34, { notes: 'Docklands regional callout cover' });
   addAirportPass(alice, 'LTN', 4, { notes: 'Quick airside swipe required before weekend' });
   // Airside Driving Permits (2)
@@ -690,7 +671,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   const bob = FSE_ROSTER[1];
   addAirportPass(bob, 'BHX', 38);
   addAirportPass(bob, 'LHR', 6);
-  addAirportPass(bob, 'LGW', 25, { hadUnpark: true });
+  addAirportPass(bob, 'LGW', 25);
   addAirportPass(bob, 'NWI', -4, { notes: '60-day Norwich window elapsed' });
   addAirsidePermit(bob, 'LHR', 'van-pass', 200, 'Heathrow van permit renewed');
   addComplianceItem(bob, 'mot', -5, 'MOT overdue — van off road until retest');
@@ -729,7 +710,6 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
       }
       addAirportPass(fse, airport.code, offset, {
         backdatedByDays: (idx + p) % 7 === 0 ? 3 : undefined,
-        hadUnpark: (idx + p) % 11 === 0 && offset > 10,
       });
     }
 

@@ -1,9 +1,9 @@
 /**
- * Modal dialog for logging an airside swipe (including backdating) or confirming
- * an airport Pass Department unpark on a Parked inactivity timer.
+ * Modal dialog for logging an airside visit, including backdating. Used for every visit,
+ * including visits on a Parked airport pass (which reactivates it).
  */
 import { useState, type FormEvent } from 'react';
-import { AlertTriangle, CalendarCheck, UserCheck, X } from 'lucide-react';
+import { CalendarCheck, UserCheck, X } from 'lucide-react';
 import { addDays, todayIso } from '../domain/statusEngine';
 import type { LogVisitInput, TrackerItemWithStatus } from '../types/tracker';
 
@@ -20,13 +20,12 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
 
   const [activityDate, setActivityDate] = useState(today);
   const [notes, setNotes] = useState('');
-  const [unparkConfirmed, setUnparkConfirmed] = useState(false);
   const [confirmBackdate, setConfirmBackdate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   /** Visits older than two weeks are easy to mistype, so they need a second press to save. */
-  const isOldVisit = !isParked && activityDate < addDays(today, -14);
+  const isOldVisit = activityDate < addDays(today, -14);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -39,7 +38,6 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
     try {
       await onSubmit({
         activityDate,
-        isUnpark: isParked,
         notes: notes.trim() || undefined,
       });
       onClose();
@@ -60,13 +58,9 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
       <div className="w-full max-w-md rounded-xl bg-white shadow-2xl ring-1 ring-slate-200">
         <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
           <div className="flex items-center gap-2">
-            {isParked ? (
-              <AlertTriangle className="h-5 w-5 text-rose-600" />
-            ) : (
-              <CalendarCheck className="h-5 w-5 text-emerald-600" />
-            )}
+            <CalendarCheck className="h-5 w-5 text-emerald-600" />
             <h2 id="visit-modal-title" className="text-base font-bold text-slate-900">
-              {isParked ? 'Log Unpark Visit' : 'Backdate / Log Airside Visit'}
+              Log Airside Visit
             </h2>
           </div>
           <button
@@ -87,21 +81,16 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
             </div>
             <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
             <p className="mt-0.5 text-xs text-slate-600">Window: {item.intervalDays}d</p>
-          </div>
-
-          {isParked && (
-            <div className="rounded-lg border border-rose-200 bg-rose-50 p-3 text-xs text-rose-900">
-              <p className="font-semibold">Pass is currently Parked</p>
-              <p className="mt-1">
-                Parked airport passes must be unparked externally via the Pass Department for a
-                specific visit day and physically swiped airside on site.
+            {isParked && (
+              <p className="mt-1 text-xs font-semibold text-rose-700">
+                This pass is Parked. Saving a visit reactivates it.
               </p>
-            </div>
-          )}
+            )}
+          </div>
 
           <div>
             <label htmlFor="visit-date" className="block text-sm font-medium text-slate-700">
-              {isParked ? 'Unpark Airside Swipe Date' : 'Airside Visit Date'}
+              Airside Visit Date
             </label>
             <input
               id="visit-date"
@@ -130,28 +119,10 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder={
-                isParked
-                  ? 'e.g. Unparked via Pass Dept, swiped at Terminal 2 airside gate'
-                  : 'e.g. Routine callout at Terminal 5'
-              }
+              placeholder="e.g. Routine callout at Terminal 5"
               className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
           </div>
-
-          {isParked && (
-            <label className="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 p-3 text-sm text-slate-800">
-              <input
-                type="checkbox"
-                checked={unparkConfirmed}
-                onChange={(e) => setUnparkConfirmed(e.target.checked)}
-                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500"
-              />
-              <span>
-                Pass Dept arranged the airport unpark and pass was swiped airside on this date
-              </span>
-            </label>
-          )}
 
           {confirmBackdate && (
             <div
@@ -178,16 +149,14 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
             </button>
             <button
               type="submit"
-              disabled={submitting || (isParked && !unparkConfirmed)}
+              disabled={submitting}
               className="min-h-[44px] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
               {submitting
                 ? 'Saving...'
-                : isParked
-                  ? `Confirm Unpark for ${firstName}`
-                  : confirmBackdate
-                    ? 'Confirm older visit date'
-                    : `Save Visit for ${firstName}`}
+                : confirmBackdate
+                  ? 'Confirm older visit date'
+                  : `Save Visit for ${firstName}`}
             </button>
           </div>
         </form>

@@ -223,7 +223,7 @@ export function applyVisitToTimer(
   today: string = todayIso()
 ): {
   updatedFields: Pick<TrackerItem, 'lastActivityDate' | 'expiryDate'>;
-  actionType: 'Visit' | 'Unpark';
+  actionType: 'Visit';
 } {
   if (item.mode !== 'Inactivity') {
     throw new DomainValidationError('Visit logging is only supported for Inactivity timers.');
@@ -236,31 +236,6 @@ export function applyVisitToTimer(
   }
   if (diffDays(input.activityDate, today) > 0) {
     throw new DomainValidationError('Visit date cannot be in the future.');
-  }
-
-  const current = computeTimerStatus(item, today);
-
-  if (current.status === 'Parked') {
-    if (!input.isUnpark) {
-      throw new DomainValidationError(
-        'This pass is Parked. Arrange an airport unpark with the Pass Department, swipe airside on site, and use Log Unpark Visit.'
-      );
-    }
-
-    const candidateExpiry = addDays(input.activityDate, item.intervalDays);
-    if (diffDays(candidateExpiry, today) < 0) {
-      throw new DomainValidationError(
-        `Unpark visit date ${input.activityDate} is too old — with a ${item.intervalDays}-day window it would already be parked again today.`
-      );
-    }
-
-    return {
-      updatedFields: {
-        lastActivityDate: input.activityDate,
-        expiryDate: candidateExpiry,
-      },
-      actionType: 'Unpark',
-    };
   }
 
   // Keep max(existing, input) so backdating an older swipe never shortens the active window.

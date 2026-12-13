@@ -579,7 +579,7 @@ export class JsonStore {
       newExpiryDate: item.expiryDate,
       notes:
         (rawNotes && rawNotes.length > 0 ? rawNotes : null) ||
-        (actionType === 'Unpark' ? 'Pass unparked via airside swipe.' : 'Airside visit logged.'),
+        'Airside visit logged.',
     });
     this.persist(this.data);
     return computeTimerStatus(item, today);

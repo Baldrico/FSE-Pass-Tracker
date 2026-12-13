@@ -159,7 +159,6 @@ export interface UpdateTimerInput extends Partial<CreateTimerInput> {
 
 export interface LogVisitInput {
   activityDate: string;
-  isUnpark?: boolean;
   notes?: string;
 }
 

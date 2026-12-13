@@ -43,14 +43,14 @@ All three lists use flat scalar columns—no multi-value lookup joins or nested 
 | `airportCode` | `AirportCode` | Single line of text | No | **Yes** |
 | `engineerId` | `EngineerId` | Single line of text | Yes | **Yes** |
 | `engineerName` | `EngineerName` | Single line of text | Yes | No |
-| `actionType` | `ActionType` | Choice | Yes | **Yes** | `Created`, `Updated`, `Visit`, `Unpark`, `Renewal`, `Archived` |
+| `actionType` | `ActionType` | Choice | Yes | **Yes** | `Created`, `Updated`, `Visit`, `Renewal`, `Archived` (`Unpark` is legacy: earlier data only) |
 | `activityDate` | `ActivityDate` | Single line of text (`YYYY-MM-DD`) | Yes | **Yes** | Actual swipe / renewal date |
 | `loggedTimestamp` | `LoggedTimestamp` | Date and Time (UTC) | Yes | **Yes** | When the user recorded the event |
 | `loggedById` | `LoggedById` | Single line of text | Yes | No | Actor UPN / ID |
 | `loggedByName` | `LoggedByName` | Single line of text | Yes | No | Actor display name |
 | `previousExpiryDate` | `PreviousExpiryDate` | Single line of text (`YYYY-MM-DD`) | No | No | Expiry before mutation |
 | `newExpiryDate` | `NewExpiryDate` | Single line of text (`YYYY-MM-DD`) | No | No | Expiry after mutation |
-| `notes` | `Notes` | Multiple lines of text (Plain) | No | No | Visit / unpark / renewal notes |
+| `notes` | `Notes` | Multiple lines of text (Plain) | No | No | Visit / renewal notes |
 
 ### List 3: `TimerTemplates`
 

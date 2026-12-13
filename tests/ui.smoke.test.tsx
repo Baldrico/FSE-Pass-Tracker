@@ -268,7 +268,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(overdue).toHaveClass('urgency-pulsing');
     expect(overdue?.textContent).toMatch(/PARKED · 8d ago/i);
     const manCard = overdue!.closest('article')!;
-    expect(within(manCard).getByRole('button', { name: /Log Unpark Visit/i })).toBeInTheDocument();
+    expect(within(manCard).getByRole('button', { name: /^Log Visit$/i })).toBeInTheDocument();
   });
 
   it('requires two-tap confirmation on Log Visit Today and resets an expiring pass to Active (green)', async () => {
@@ -301,7 +301,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     });
   });
 
-  it('requires Pass Dept checkbox confirmation to unpark a Parked pass', async () => {
+  it('logs a visit on a Parked pass with the normal visit modal, reactivating it', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
 
@@ -311,17 +311,11 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const manCard = manHeading.closest('article')!;
     expect(within(manCard).getByText(/PARKED · 8d ago/)).toBeInTheDocument();
 
-    await user.click(within(manCard).getByRole('button', { name: /Log Unpark Visit/i }));
+    await user.click(within(manCard).getByRole('button', { name: /^Log Visit$/i }));
 
     const dialog = await screen.findByRole('dialog');
-    const confirmBtn = within(dialog).getByRole('button', { name: /Confirm Unpark for Alice/i });
-    expect(confirmBtn).toBeDisabled();
-
-    const checkbox = within(dialog).getByRole('checkbox');
-    await user.click(checkbox);
-    expect(confirmBtn).toBeEnabled();
-
-    await user.click(confirmBtn);
+    expect(within(dialog).queryByRole('checkbox')).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole('button', { name: /Save Visit for Alice/i }));
 
     await waitFor(() => {
       expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
@@ -334,7 +328,6 @@ describe('FSE Pass Tracker UI smoke tests', () => {
       expect(within(updatedMan).getByText(/Active · 60d left/i)).toBeInTheDocument();
     });
   });
-
   it('keeps RRC Matrix strictly read-only across Dispatch Table and Airport x FSE Grid and logs FSE edits from FSE Timers', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
@@ -410,7 +403,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const failingService: IDataService = {
       ...dataService,
       logVisit: async () => {
-        throw new Error('Pass is now Parked — use Log Unpark Visit.');
+        throw new Error('Pass is now Parked — please retry.');
       },
     };
     render(<App dataService={failingService} />);

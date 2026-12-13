@@ -142,7 +142,7 @@ describe('Express REST API', () => {
     expect(dupAdpRes.body.error).toMatch(/already holds an active NWI airside driving permit/i);
   });
 
-  it('handles active swipe, older backdated swipe, parked visit rejection, and confirmed unpark', async () => {
+  it('handles active swipe, older backdated swipe, and a visit that reactivates a Parked pass', async () => {
     const app = createApp(store);
 
     const alicePasses = store.getTimers({ engineerId: 'fse-alice', category: 'Airport Pass' });
@@ -169,28 +169,15 @@ describe('Express REST API', () => {
     expect(backdateRes.status).toBe(200);
     expect(backdateRes.body.lastActivityDate).toBe('2026-12-07');
 
-    // Parked regular visit rejected 400
-    const parkedFailRes = await request(app)
+    // A visit on a Parked pass is recorded like any other visit and reactivates it
+    const parkedVisitRes = await request(app)
       .post(`/api/timers/${manParked.id}/visit`)
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
-      .send({ activityDate: '2026-12-07', isUnpark: false });
-    expect(parkedFailRes.status).toBe(400);
-    expect(parkedFailRes.body.error).toMatch(/Parked/i);
-
-    // Confirmed unpark succeeds 200
-    const unparkRes = await request(app)
-      .post(`/api/timers/${manParked.id}/visit`)
-      .set('x-actor-id', 'fse-alice')
-      .set('x-actor-name', 'Alice Carter')
-      .send({
-        activityDate: '2026-12-06',
-        isUnpark: true,
-        notes: 'Pass Dept unparked + swiped gate 4',
-      });
-    expect(unparkRes.status).toBe(200);
-    expect(unparkRes.body.status).toBe('Active');
-    expect(unparkRes.body.lastActivityDate).toBe('2026-12-06');
+      .send({ activityDate: '2026-12-06', notes: 'Visit after Pass Dept unpark' });
+    expect(parkedVisitRes.status).toBe(200);
+    expect(parkedVisitRes.body.status).toBe('Active');
+    expect(parkedVisitRes.body.lastActivityDate).toBe('2026-12-06');
   });
 
   it('allows FSE to renew an Expired MOT and attributes edits in audit log', async () => {

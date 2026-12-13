@@ -5,7 +5,6 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
-  AlertTriangle,
   CalendarCheck,
   Clock,
   Pencil,
@@ -406,9 +405,9 @@ export function MyTimersPage({
                       )}
 
                       {isInactivity && isParked && (
-                        <button type="button" onClick={() => onOpenVisitModal(item)} className={BTN_DANGER}>
-                          <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                          Log Unpark Visit
+                        <button type="button" onClick={() => onOpenVisitModal(item)} className={BTN_PRIMARY}>
+                          <CalendarCheck className="h-4 w-4" aria-hidden="true" />
+                          Log Visit
                         </button>
                       )}
 
