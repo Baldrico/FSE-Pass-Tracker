@@ -58,8 +58,9 @@ describe('pass templates', () => {
     const reloaded = new JsonStore(storePath, fixedNow);
     const after = reloaded.getTemplates().find((t) => t.id === 'tpl-gsat')!;
     expect(after).toMatchObject({ name: 'GSAT Renewal', defaultIntervalDays: 1000, defaultWarningDays: 50 });
-    expect(reloaded.getTemplateLog()[0]).toMatchObject({ action: 'Updated', templateId: 'tpl-gsat' });
-    expect(reloaded.getTemplateLog()[0].notes).toMatch(/interval to 1000d \(was 1825d\)/);
+    const entry = reloaded.getAuditLog().find((e) => e.trackerItemId === 'template:tpl-gsat')!;
+    expect(entry).toMatchObject({ actionType: 'Template', notes: expect.stringMatching(/^Updated\./) });
+    expect(entry.notes).toMatch(/interval to 1000d \(was 1825d\)/);
   });
 
   it('archives a template out of the picker but keeps it in the admin list', () => {

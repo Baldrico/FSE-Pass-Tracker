@@ -36,7 +36,6 @@ import {
   type TimerCategory,
   type TimerFilter,
   type CreateTemplateInput,
-  type TemplateLogEntry,
   type UpdateTemplateInput,
   type TimerTemplate,
   type TrackerItem,
@@ -47,7 +46,36 @@ import {
   type UserProfile,
 } from '../src/types/tracker';
 import { buildDefaultLocations, buildDefaultTemplates, buildSeedStore, type StoreData } from './seed';
-import type { LocationLogEntry } from '../src/types/tracker';
+
+/** Activity Log entry for a location or template change (no timer involved). */
+function settingsAuditEntry(
+  actionType: 'Location' | 'Template',
+  subjectKey: string,
+  subjectTitle: string,
+  airportCode: string | null,
+  action: string,
+  actor: ActorContext,
+  notes: string,
+  timestamp: string
+): ActivityLogEntry {
+  return {
+    id: `audit-${crypto.randomUUID()}`,
+    trackerItemId: subjectKey,
+    itemTitle: subjectTitle,
+    category: 'Other',
+    airportCode,
+    engineerId: 'settings',
+    engineerName: 'Settings',
+    actionType,
+    activityDate: timestamp.slice(0, 10),
+    loggedTimestamp: timestamp,
+    loggedById: actor.id,
+    loggedByName: actor.name,
+    previousExpiryDate: null,
+    newExpiryDate: null,
+    notes: `${action}. ${notes}`,
+  };
+}
 
 export class NotFoundError extends Error {
   constructor(message: string) {
@@ -60,6 +88,13 @@ export class ConflictError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'ConflictError';
+  }
+}
+
+/** Caps free-text fields so a single write cannot store an arbitrarily large value. */
+function assertMaxLength(value: string, max: number, fieldName: string): void {
+  if (value.length > max) {
+    throw new DomainValidationError(`${fieldName} must be ${max} characters or fewer.`);
   }
 }
 
@@ -153,6 +188,11 @@ export class JsonStore {
     if (fs.existsSync(this.filePath)) {
       const raw = fs.readFileSync(this.filePath, 'utf8');
       const parsed = JSON.parse(raw) as StoreData;
+      try {
+        fs.chmodSync(this.filePath, 0o600);
+      } catch {
+        // Not fatal: the store still works if permissions cannot be tightened.
+      }
 
       // Migration 1: Strip deprecated `role` and drop removed RRC users from pre-FSE-only store files.
       const legacyUsers = parsed.users as Array<UserProfile & { role?: string }>;
@@ -176,7 +216,20 @@ export class JsonStore {
         if (!keptIds.has(d.id)) kept.push(d);
       }
       parsed.templates = kept;
-      parsed.templateLog = parsed.templateLog ?? [];
+
+      // Migration 4: Location and template change logs were write-only. Fold them into the Activity Log.
+      const legacy = parsed as StoreData & {
+        locationLog?: Array<{ action: string; code: string; notes: string; actorName: string; timestamp: string }>;
+        templateLog?: Array<{ action: string; templateId: string; templateName: string; notes: string; actorName: string; timestamp: string }>;
+      };
+      for (const e of legacy.locationLog ?? []) {
+        parsed.auditLog.unshift(settingsAuditEntry('Location', `location:${e.code}`, `Location ${e.code}`, null, e.action, { id: 'legacy', name: e.actorName }, e.notes, e.timestamp));
+      }
+      for (const e of legacy.templateLog ?? []) {
+        parsed.auditLog.unshift(settingsAuditEntry('Template', `template:${e.templateId}`, e.templateName, null, e.action, { id: 'legacy', name: e.actorName }, e.notes, e.timestamp));
+      }
+      delete legacy.locationLog;
+      delete legacy.templateLog;
 
       // Migration 3: Introduce the managed location list. Seed it from the built-in airports, plus any
       // codes already used by timers so no existing pass is left pointing at an unknown location.
@@ -200,7 +253,6 @@ export class JsonStore {
           });
         }
       }
-      parsed.locationLog = parsed.locationLog ?? [];
       return parsed;
     }
     const seeded = buildSeedStore(this.today());
@@ -212,13 +264,21 @@ export class JsonStore {
     fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
     const tmpPath = `${this.filePath}.tmp.${process.pid}.${++this.writeSeq}`;
     try {
-      fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), 'utf8');
+      fs.writeFileSync(tmpPath, JSON.stringify(data, null, 2), { encoding: 'utf8', mode: 0o600 });
       fs.renameSync(tmpPath, this.filePath);
     } catch (err) {
       try {
         if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
       } catch {
         // Ignore cleanup failure; rethrow the original write/rename error.
+      }
+      // Drop in-memory changes that never reached disk, so the next read matches the file.
+      try {
+        if (fs.existsSync(this.filePath)) {
+          this.data = JSON.parse(fs.readFileSync(this.filePath, 'utf8')) as StoreData;
+        }
+      } catch {
+        // Keep the original error; the file itself may be unreadable.
       }
       throw err;
     }
@@ -306,19 +366,14 @@ export class JsonStore {
   }
 
   private appendLocationLog(
-    action: LocationLogEntry['action'],
+    action: 'Created' | 'Updated' | 'Archived' | 'Restored' | 'Removed',
     code: string,
     actor: ActorContext,
     notes: string
   ): void {
-    this.data.locationLog.unshift({
-      id: `loc-log-${crypto.randomUUID()}`,
-      action,
-      code,
-      notes,
-      actorName: actor.name,
-      timestamp: this.nowIso(),
-    });
+    this.data.auditLog.unshift(
+      settingsAuditEntry('Location', `location:${code}`, `Location ${code}`, code, action, actor, notes, this.nowIso())
+    );
   }
 
   getLocations(options: { includeArchived?: boolean } = {}): SiteLocationSummary[] {
@@ -326,10 +381,6 @@ export class JsonStore {
       .filter((l) => options.includeArchived || !l.isArchived)
       .map((l) => ({ ...l, passCount: this.countPassesAt(l.code) }))
       .sort((a, b) => a.code.localeCompare(b.code));
-  }
-
-  getLocationLog(): LocationLogEntry[] {
-    return [...this.data.locationLog];
   }
 
   createLocation(input: CreateLocationInput, actor: ActorContext): SiteLocation {
@@ -341,6 +392,8 @@ export class JsonStore {
     if (!/^[A-Z0-9]{3,4}$/.test(code)) {
       throw new DomainValidationError('Location code must be 3 or 4 letters or digits.');
     }
+    assertMaxLength(name, 100, 'Name');
+    assertMaxLength(region, 50, 'Region');
     if (!name) {
       throw new DomainValidationError('Location name is required.');
     }
@@ -373,7 +426,7 @@ export class JsonStore {
   updateLocation(id: string, input: UpdateLocationInput, actor: ActorContext): SiteLocation {
     const location = this.data.locations.find((l) => l.id === id);
     if (!location) {
-      throw new NotFoundError(`Location not found: "${id}".`);
+      throw new NotFoundError(`Location "${id}" not found.`);
     }
 
     const nextName = input.name !== undefined ? String(input.name).trim() : location.name;
@@ -381,6 +434,8 @@ export class JsonStore {
     const nextKind = (input.kind ?? location.kind) as LocationKind;
     const nextArchived = input.isArchived ?? location.isArchived;
 
+    assertMaxLength(nextName, 100, 'Name');
+    assertMaxLength(nextRegion, 50, 'Region');
     if (!nextName) throw new DomainValidationError('Location name is required.');
     if (!nextRegion) throw new DomainValidationError('Region is required.');
     if (!(LOCATION_KINDS as readonly string[]).includes(nextKind)) {
@@ -427,7 +482,7 @@ export class JsonStore {
   deleteLocation(id: string, actor: ActorContext): { ok: true } {
     const idx = this.data.locations.findIndex((l) => l.id === id);
     if (idx === -1) {
-      throw new NotFoundError(`Location not found: "${id}".`);
+      throw new NotFoundError(`Location "${id}" not found.`);
     }
     const location = this.data.locations[idx];
     const passes = this.countPassesAt(location.code);
@@ -451,6 +506,9 @@ export class JsonStore {
     const email = typeof input.email === 'string' ? input.email.trim().toLowerCase() : '';
     const region = typeof input.region === 'string' ? input.region.trim() : '';
 
+    assertMaxLength(name, 100, 'Name');
+    assertMaxLength(region, 50, 'Region');
+    assertMaxLength(email, 254, 'Email');
     if (!name) {
       throw new DomainValidationError('Name is required.');
     }
@@ -484,7 +542,7 @@ export class JsonStore {
   deleteUser(id: string, actor: ActorContext): { ok: true; archivedTimers: number } {
     const idx = this.data.users.findIndex((u) => u.id === id);
     if (idx === -1) {
-      throw new NotFoundError(`User not found: "${id}".`);
+      throw new NotFoundError(`User "${id}" not found.`);
     }
     if (this.data.users.length <= 1) {
       throw new DomainValidationError('Cannot delete the last remaining user.');
@@ -523,25 +581,15 @@ export class JsonStore {
     return this.data.templates.filter((t) => options.includeArchived || !t.isArchived);
   }
 
-  getTemplateLog(): TemplateLogEntry[] {
-    return [...this.data.templateLog];
-  }
-
   private appendTemplateLog(
-    action: TemplateLogEntry['action'],
+    action: 'Created' | 'Updated' | 'Archived' | 'Restored',
     template: TimerTemplate,
     actor: ActorContext,
     notes: string
   ): void {
-    this.data.templateLog.unshift({
-      id: `tpl-log-${crypto.randomUUID()}`,
-      action,
-      templateId: template.id,
-      templateName: template.name,
-      notes,
-      actorName: actor.name,
-      timestamp: this.nowIso(),
-    });
+    this.data.auditLog.unshift(
+      settingsAuditEntry('Template', `template:${template.id}`, template.name, null, action, actor, notes, this.nowIso())
+    );
   }
 
   /** Shared checks for template name, interval and warning values. */
@@ -550,6 +598,7 @@ export class JsonStore {
     defaultIntervalDays: unknown;
     defaultWarningDays: unknown;
   }): void {
+    assertMaxLength(values.name, 100, 'Name');
     if (!values.name) {
       throw new DomainValidationError('Template name is required.');
     }
@@ -573,13 +622,14 @@ export class JsonStore {
   createTemplate(input: CreateTemplateInput, actor: ActorContext): TimerTemplate {
     const name = typeof input.name === 'string' ? input.name.trim() : '';
     const description = typeof input.description === 'string' ? input.description.trim() : '';
+    assertMaxLength(description, 500, 'Description');
     this.validateTemplateValues({
       name,
       defaultIntervalDays: input.defaultIntervalDays,
       defaultWarningDays: input.defaultWarningDays,
     });
     assertValidCategory(input.category);
-    if (input.category === 'Airport Pass' || isAirsideCategory(input.category)) {
+    if (isAirsideCategory(input.category)) {
       throw new DomainValidationError(
         'Airside passes and permits are set up per airport under Locations, not as templates.'
       );
@@ -615,7 +665,7 @@ export class JsonStore {
   updateTemplate(id: string, input: UpdateTemplateInput, actor: ActorContext): TimerTemplate {
     const template = this.data.templates.find((t) => t.id === id);
     if (!template) {
-      throw new NotFoundError(`Template not found: "${id}".`);
+      throw new NotFoundError(`Template "${id}" not found.`);
     }
 
     const nextName = input.name !== undefined ? String(input.name).trim() : template.name;
@@ -625,6 +675,7 @@ export class JsonStore {
     const nextWarning = input.defaultWarningDays ?? template.defaultWarningDays;
     const nextArchived = input.isArchived ?? Boolean(template.isArchived);
 
+    assertMaxLength(nextDescription, 500, 'Description');
     this.validateTemplateValues({
       name: nextName,
       defaultIntervalDays: nextInterval,
@@ -709,6 +760,8 @@ export class JsonStore {
     const today = this.today();
     const rawTitle = assertOptionalString(input.title, 'title');
     const title = rawTitle ?? '';
+    assertMaxLength(title, 200, 'Title');
+    if (typeof input.notes === 'string') assertMaxLength(input.notes, 2000, 'Notes');
     if (!title) {
       throw new DomainValidationError('Timer title is required.');
     }
@@ -786,6 +839,9 @@ export class JsonStore {
     if (!item) {
       throw new NotFoundError(`Timer "${id}" not found.`);
     }
+    if (item.isArchived) {
+      throw new DomainValidationError('Archived passes cannot be edited.');
+    }
 
     if (input.expectedUpdatedAt !== undefined) {
       if (typeof input.expectedUpdatedAt !== 'string') {
@@ -812,6 +868,8 @@ export class JsonStore {
     const rawAirportName = assertOptionalString(input.airportName, 'airportName');
     const rawTitle = assertOptionalString(input.title, 'title');
     const rawNotes = assertOptionalString(input.notes, 'notes');
+    if (rawTitle) assertMaxLength(rawTitle, 200, 'Title');
+    if (rawNotes) assertMaxLength(rawNotes, 2000, 'Notes');
 
     const nextAirportCode =
       rawAirportCode !== undefined ? (rawAirportCode ? rawAirportCode.toUpperCase() : null) : item.airportCode;
@@ -887,6 +945,9 @@ export class JsonStore {
     const item = this.data.items.find((i) => i.id === id);
     if (!item) {
       throw new NotFoundError(`Timer "${id}" not found.`);
+    }
+    if (item.isArchived) {
+      throw new DomainValidationError('This pass is already archived.');
     }
     const previousExpiry = item.expiryDate;
     item.isArchived = true;

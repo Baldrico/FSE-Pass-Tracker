@@ -1,5 +1,5 @@
 /**
- * Sticky application header with view tabs, active FSE selector, Manage Users trigger,
+ * Sticky application header with view tabs, active FSE selector, the Settings menu,
  * and clickable urgency summary pills that jump to pre-filtered RRC Matrix views.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -16,7 +16,7 @@ interface TopBarProps {
   users: UserProfile[];
   activeUser: UserProfile | null;
   onUserChange: (userId: string) => void;
-  onOpenAddUser: () => void;
+  onOpenUsers: () => void;
   onOpenLocations: () => void;
   onOpenTemplates: () => void;
   onSummaryPillClick: (status: SummaryPillStatus) => void;
@@ -39,7 +39,7 @@ export function TopBar({
   users,
   activeUser,
   onUserChange,
-  onOpenAddUser,
+  onOpenUsers,
   onOpenLocations,
   onOpenTemplates,
   onSummaryPillClick,
@@ -116,7 +116,7 @@ export function TopBar({
               ))}
             </select>
             <SettingsMenu
-              onManageUsers={onOpenAddUser}
+              onManageUsers={onOpenUsers}
               onManageLocations={onOpenLocations}
               onManageTemplates={onOpenTemplates}
             />
@@ -202,7 +202,7 @@ function SettingsMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Settings"
-        title="Manage users and locations"
+        title="Manage users, locations and pass templates"
         className={GHOST_BUTTON_CLASS}
       >
         <Settings className="h-4 w-4" aria-hidden="true" />

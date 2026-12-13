@@ -1,7 +1,7 @@
 /**
  * Active FSE's personal timer view: groups airside passes and compliance renewals
  * by urgency ("Needs action", "Coming up", "Active") with one-tap visit logging,
- * backdating, unpark, and renewal actions.
+ * backdating, and renewal actions.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {

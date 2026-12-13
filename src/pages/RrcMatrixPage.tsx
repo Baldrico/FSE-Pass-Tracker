@@ -132,7 +132,7 @@ function PriorityCard({
         <ul className="divide-y divide-[var(--line)]">
           {items.slice(0, 5).map((t) => (
             <li key={t.id}>
-              <div className="flex min-h-[40px] w-full items-center justify-between gap-3 text-left text-sm text-ink">
+              <div className="flex min-h-[44px] w-full items-center justify-between gap-3 text-left text-sm text-ink">
                 <span className="min-w-0 truncate">
                   {t.engineerName} · <b className="font-mono">{t.airportCode ?? t.category}</b>
                 </span>

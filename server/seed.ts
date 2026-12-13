@@ -5,9 +5,7 @@
 import { addDays, todayIso } from '../src/domain/statusEngine';
 import type {
   ActivityLogEntry,
-  LocationLogEntry,
   SiteLocation,
-  TemplateLogEntry,
   TimerTemplate,
   TrackerItem,
   UserProfile,
@@ -19,8 +17,6 @@ export interface StoreData {
   items: TrackerItem[];
   auditLog: ActivityLogEntry[];
   locations: SiteLocation[];
-  locationLog: LocationLogEntry[];
-  templateLog: TemplateLogEntry[];
 }
 
 const AIRPORTS: Array<{
@@ -642,9 +638,9 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     });
   };
 
-  // Curated showcase for Alice Carter (fse-alice): 26 timers across all 8 categories and all 6 urgency tiers
+  // Curated showcase for Alice Carter (fse-alice): spread across every category and all 6 urgency tiers
   const alice = FSE_ROSTER[0];
-  // Airport Passes (9)
+  // Airport Passes
   addAirportPass(alice, 'LHR', 16, { notes: 'Terminal 5 baggage hall coverage' });
   addAirportPass(alice, 'LGW', 8, { notes: 'South Terminal primary', backdatedByDays: 2 });
   addAirportPass(alice, 'STN', 2, { notes: 'Needs swipe visit this week' });
@@ -760,7 +756,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   // Sort auditLog newest first
   auditLog.sort((a, b) => b.loggedTimestamp.localeCompare(a.loggedTimestamp));
 
-  return { users, templates, items, auditLog, locations, locationLog: [], templateLog: [] };
+  return { users, templates, items, auditLog, locations };
 }
 
 // CLI execution: `tsx server/seed.ts --reset`
@@ -774,7 +770,9 @@ if (isDirectCli && process.argv.includes('--reset')) {
   void (async () => {
     const fs = await import('node:fs');
     const path = await import('node:path');
-    const targetPath = path.resolve(process.cwd(), 'server/data/store.json');
+    const targetPath = process.env.DATA_PATH
+      ? path.resolve(process.env.DATA_PATH)
+      : path.resolve(process.cwd(), 'server/data/store.json');
     fs.mkdirSync(path.dirname(targetPath), { recursive: true });
     const data = buildSeedStore();
     const tmpPath = `${targetPath}.tmp.${process.pid}`;

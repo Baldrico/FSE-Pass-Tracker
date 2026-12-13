@@ -125,7 +125,7 @@ describe('managed locations', () => {
     store.updateLocation(loc.id, { isArchived: false }, admin);
     expect(store.getLocations().some((l) => l.code === 'CWL')).toBe(true);
 
-    const actions = store.getLocationLog().filter((e) => e.code === 'CWL').map((e) => e.action);
+    const actions = store.getAuditLog().filter((e) => e.trackerItemId === 'location:CWL').map((e) => e.notes.split('.')[0]);
     expect(actions).toEqual(['Restored', 'Archived']);
   });
 

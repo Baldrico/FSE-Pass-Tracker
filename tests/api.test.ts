@@ -312,10 +312,10 @@ describe('Express REST API', () => {
     const afterTimers = await request(app).get('/api/timers?engineerId=fse-bob');
     expect(afterTimers.body).toHaveLength(0);
 
-    const delOther = await request(app).delete('/api/users/fse-03');
+    const delOther = await request(app).delete('/api/users/fse-03').set('x-actor-id', 'fse-alice').set('x-actor-name', 'Alice Carter');
     expect(delOther.status).toBe(200);
 
-    const missing = await request(app).delete('/api/users/does-not-exist');
+    const missing = await request(app).delete('/api/users/does-not-exist').set('x-actor-id', 'fse-alice').set('x-actor-name', 'Alice Carter');
     expect(missing.status).toBe(404);
   });
 
@@ -360,7 +360,7 @@ describe('Express REST API', () => {
   it('requires airportCode for all airside categories and returns 400 for non-string fields (F6, F8)', async () => {
     const app = createApp(store);
 
-    const missingCode = await request(app).post('/api/timers').send({
+    const missingCode = await request(app).post('/api/timers').set('x-actor-id', 'fse-alice').set('x-actor-name', 'Alice Carter').send({
       title: 'Unnamed Airport Pass',
       category: 'Airport Pass',
       engineerId: 'fse-alice',
@@ -372,7 +372,7 @@ describe('Express REST API', () => {
     expect(missingCode.status).toBe(400);
     expect(missingCode.body.error).toMatch(/Airport code is required/i);
 
-    const nonStringTitle = await request(app).post('/api/timers').send({
+    const nonStringTitle = await request(app).post('/api/timers').set('x-actor-id', 'fse-alice').set('x-actor-name', 'Alice Carter').send({
       title: 12345,
       category: 'Other',
       engineerId: 'fse-alice',
@@ -383,7 +383,7 @@ describe('Express REST API', () => {
     expect(nonStringTitle.status).toBe(400);
     expect(nonStringTitle.body.error).toMatch(/title must be a string/i);
 
-    const nonStringNotes = await request(app).post('/api/timers').send({
+    const nonStringNotes = await request(app).post('/api/timers').set('x-actor-id', 'fse-alice').set('x-actor-name', 'Alice Carter').send({
       title: 'Valid Title',
       category: 'Other',
       engineerId: 'fse-alice',

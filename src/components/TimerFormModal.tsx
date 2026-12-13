@@ -39,7 +39,7 @@ interface TimerFormModalProps {
 }
 
 const INPUT_CLASS =
-  'mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+  'mt-1 block min-h-[44px] w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
 
 function formatTemplateLabel(t: TimerTemplate): string {
   return t.airportCode
@@ -168,11 +168,16 @@ export function TimerFormModal({
     const location = locations.find((l) => l.code === code);
     setAirportCode(code);
     setAirportName(location?.name ?? tpl?.airportName ?? '');
-    if (!isEdit && tpl) {
-      setTitle(buildDefaultAirsideTitle(category, tpl.airportCode ?? code, tpl.airportName ?? ''));
-      if (category === 'Airport Pass') {
-        setIntervalDays(tpl.defaultIntervalDays);
-        setWarningDays(tpl.defaultWarningDays);
+    if (!isEdit) {
+      if (tpl) {
+        setTitle(buildDefaultAirsideTitle(category, tpl.airportCode ?? code, tpl.airportName ?? ''));
+        if (category === 'Airport Pass') {
+          setIntervalDays(tpl.defaultIntervalDays);
+          setWarningDays(tpl.defaultWarningDays);
+        }
+      } else if (isAirsideCategory(category)) {
+        // Admin-added airports have no template, so the title still needs filling from the location.
+        setTitle(buildDefaultAirsideTitle(category, code, location?.name ?? ''));
       }
     }
   };
@@ -324,19 +329,19 @@ export function TimerFormModal({
       aria-modal="true"
       aria-labelledby="timer-form-modal-title"
     >
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-white shadow-2xl ring-1 ring-slate-200">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl bg-surface shadow-2xl ring-1 ring-line">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2">
             <PlusCircle className="h-5 w-5 text-emerald-600" />
-            <h2 id="timer-form-modal-title" className="text-base font-bold text-slate-900">
+            <h2 id="timer-form-modal-title" className="text-base font-bold text-ink">
               {isEdit ? 'Edit Timer' : 'Add Timer / Airport Pass'}
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
@@ -376,7 +381,7 @@ export function TimerFormModal({
               <label
                 id="template-pick-label"
                 htmlFor="template-pick"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-medium text-ink-2"
               >
                 Quick-Fill from Template
               </label>
@@ -387,12 +392,12 @@ export function TimerFormModal({
                 aria-expanded={templateMenuOpen}
                 aria-labelledby="template-pick-label template-pick"
                 onClick={() => setTemplateMenuOpen((open) => !open)}
-                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-line-strong bg-sunken px-3 py-2 text-left text-sm text-ink focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   {SelectedTplIcon && (
                     <SelectedTplIcon
-                      className="h-4 w-4 shrink-0 text-slate-600"
+                      className="h-4 w-4 shrink-0 text-muted"
                       aria-hidden="true"
                     />
                   )}
@@ -403,7 +408,7 @@ export function TimerFormModal({
                   </span>
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                  className={`h-4 w-4 shrink-0 text-muted transition-transform ${
                     templateMenuOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -414,13 +419,13 @@ export function TimerFormModal({
                 <div
                   role="listbox"
                   aria-labelledby="template-pick-label"
-                  className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                  className="absolute right-0 left-0 z-30 mt-1 max-h-72 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg ring-1 ring-slate-900/5"
                 >
                   {templateGroups.map((group) => {
                     const GroupIcon = getCategoryIcon(group.iconCategory);
                     return (
                       <div key={group.label} className="py-1 first:pt-0">
-                        <div className="sticky top-0 flex items-center gap-1.5 border-y border-slate-200/80 bg-slate-100 px-3 py-1.5 text-[11px] font-bold tracking-wider text-slate-700 uppercase">
+                        <div className="sticky top-0 flex items-center gap-1.5 border-y border-line/80 bg-sunken px-3 py-1.5 text-[11px] font-bold tracking-wider text-ink-2 uppercase">
                           <GroupIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           <span>{group.label}</span>
                         </div>
@@ -440,13 +445,13 @@ export function TimerFormModal({
                                   className={`flex w-full items-center justify-between gap-2 py-2 pr-3 pl-7 text-left text-sm transition ${
                                     isSelected
                                       ? 'bg-emerald-50 font-semibold text-emerald-900'
-                                      : 'text-slate-700 hover:bg-slate-100'
+                                      : 'text-ink-2 hover:bg-sunken'
                                   }`}
                                 >
                                   <span className="flex min-w-0 items-center gap-2.5">
                                     <ItemIcon
                                       className={`h-4 w-4 shrink-0 ${
-                                        isSelected ? 'text-emerald-700' : 'text-slate-500'
+                                        isSelected ? 'text-emerald-700' : 'text-muted'
                                       }`}
                                       aria-hidden="true"
                                     />
@@ -473,7 +478,7 @@ export function TimerFormModal({
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="sm:col-span-2">
-              <label htmlFor="timer-title" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-title" className="block text-sm font-medium text-ink-2">
                 Title
               </label>
               <input
@@ -488,7 +493,7 @@ export function TimerFormModal({
             </div>
 
             <div>
-              <label htmlFor="timer-engineer" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-engineer" className="block text-sm font-medium text-ink-2">
                 Field Service Engineer
               </label>
               <select
@@ -509,7 +514,7 @@ export function TimerFormModal({
               <label
                 id="timer-category-label"
                 htmlFor="timer-category"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-medium text-ink-2"
               >
                 Category
               </label>
@@ -520,17 +525,17 @@ export function TimerFormModal({
                 aria-expanded={categoryMenuOpen}
                 aria-labelledby="timer-category-label timer-category"
                 onClick={() => setCategoryMenuOpen((open) => !open)}
-                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="mt-1 flex min-h-[44px] w-full items-center justify-between gap-2 rounded-lg border border-line-strong bg-surface px-3 py-2 text-left text-sm text-ink focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               >
                 <span className="flex min-w-0 items-center gap-2">
                   <SelectedCategoryIcon
-                    className="h-4 w-4 shrink-0 text-slate-600"
+                    className="h-4 w-4 shrink-0 text-muted"
                     aria-hidden="true"
                   />
                   <span className="truncate">{selectedCategoryOption.label}</span>
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 text-slate-500 transition-transform ${
+                  className={`h-4 w-4 shrink-0 text-muted transition-transform ${
                     categoryMenuOpen ? 'rotate-180' : ''
                   }`}
                   aria-hidden="true"
@@ -540,7 +545,7 @@ export function TimerFormModal({
                 <ul
                   role="listbox"
                   aria-labelledby="timer-category-label"
-                  className="absolute right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-lg ring-1 ring-slate-900/5"
+                  className="absolute right-0 left-0 z-30 mt-1 max-h-64 overflow-y-auto rounded-lg border border-line bg-surface py-1 shadow-lg ring-1 ring-slate-900/5"
                 >
                   {CATEGORY_OPTIONS.map((opt) => {
                     const OptionIcon = getCategoryIcon(opt.value);
@@ -556,13 +561,13 @@ export function TimerFormModal({
                           className={`flex w-full items-center justify-between gap-2 px-3 py-2 text-left text-sm transition ${
                             isSelected
                               ? 'bg-emerald-50 font-semibold text-emerald-900'
-                              : 'text-slate-700 hover:bg-slate-100'
+                              : 'text-ink-2 hover:bg-sunken'
                           }`}
                         >
                           <span className="flex min-w-0 items-center gap-2.5">
                             <OptionIcon
                               className={`h-4 w-4 shrink-0 ${
-                                isSelected ? 'text-emerald-700' : 'text-slate-500'
+                                isSelected ? 'text-emerald-700' : 'text-muted'
                               }`}
                               aria-hidden="true"
                             />
@@ -581,7 +586,7 @@ export function TimerFormModal({
 
             {isAirsideCategory(category) && (
               <div className="sm:col-span-2">
-                <label htmlFor="timer-airport-select" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="timer-airport-select" className="block text-sm font-medium text-ink-2">
                   Airport
                 </label>
                 <select
@@ -605,14 +610,14 @@ export function TimerFormModal({
                     </option>
                   ))}
                 </select>
-                <p className="mt-1 text-xs text-slate-500">
-                  Airports are managed under Locations in the header.
+                <p className="mt-1 text-xs text-muted">
+                  Airports are managed under Settings → Manage Locations.
                 </p>
               </div>
             )}
 
             <div>
-              <label htmlFor="timer-mode" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-mode" className="block text-sm font-medium text-ink-2">
                 Tracking Mode
               </label>
               <select
@@ -627,7 +632,7 @@ export function TimerFormModal({
             </div>
 
             <div>
-              <label htmlFor="timer-interval" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-interval" className="block text-sm font-medium text-ink-2">
                 {mode === 'Inactivity' ? 'Inactivity Window (days)' : 'Renewal Interval (days)'}
               </label>
               <input
@@ -642,7 +647,7 @@ export function TimerFormModal({
             </div>
 
             <div>
-              <label htmlFor="timer-warning" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-warning" className="block text-sm font-medium text-ink-2">
                 Yellow Warning (days)
               </label>
               <input
@@ -658,7 +663,7 @@ export function TimerFormModal({
 
             {mode === 'Inactivity' ? (
               <div>
-                <label htmlFor="timer-last-activity" className="block text-sm font-medium text-slate-700">
+                <label htmlFor="timer-last-activity" className="block text-sm font-medium text-ink-2">
                   Last Airside Swipe
                 </label>
                 <input
@@ -675,7 +680,7 @@ export function TimerFormModal({
               <>
                 {showIssueDate && (
                   <div>
-                    <label htmlFor="timer-issue-date" className="block text-sm font-medium text-slate-700">
+                    <label htmlFor="timer-issue-date" className="block text-sm font-medium text-ink-2">
                       Pass Issue Date
                     </label>
                     <input
@@ -688,7 +693,7 @@ export function TimerFormModal({
                   </div>
                 )}
                 <div>
-                  <label htmlFor="timer-expiry" className="block text-sm font-medium text-slate-700">
+                  <label htmlFor="timer-expiry" className="block text-sm font-medium text-ink-2">
                     Expiry Date
                   </label>
                   <input
@@ -704,7 +709,7 @@ export function TimerFormModal({
             )}
 
             <div className="sm:col-span-2">
-              <label htmlFor="timer-notes" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="timer-notes" className="block text-sm font-medium text-ink-2">
                 Notes
               </label>
               <textarea
@@ -712,7 +717,7 @@ export function TimerFormModal({
                 rows={2}
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
+                className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none"
               />
             </div>
           </div>
@@ -740,7 +745,7 @@ export function TimerFormModal({
                     type="button"
                     onClick={() => setConfirmArchive(false)}
                     disabled={submitting}
-                    className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                    className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 py-2 text-sm font-medium text-ink-2 hover:bg-sunken"
                   >
                     Keep
                   </button>
@@ -764,14 +769,14 @@ export function TimerFormModal({
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink-2 hover:bg-sunken"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50"
               >
                 {submitting ? 'Saving...' : isEdit ? 'Save Changes' : 'Create Timer'}
               </button>

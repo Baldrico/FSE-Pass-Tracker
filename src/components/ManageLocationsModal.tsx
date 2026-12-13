@@ -16,10 +16,10 @@ interface ManageLocationsModalProps {
 }
 
 const INPUT_CLASS =
-  'mt-1 block min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+  'mt-1 block min-h-[44px] w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
 
 const BTN_SMALL =
-  'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50';
 
 export function ManageLocationsModal({
   locations,
@@ -64,18 +64,18 @@ export function ManageLocationsModal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="locations-title">
-      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 id="locations-title" className="flex items-center gap-2 text-lg font-semibold text-slate-900">
+      <div className="flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden rounded-2xl bg-surface shadow-xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h2 id="locations-title" className="flex items-center gap-2 text-lg font-semibold text-ink">
             <MapPin className="h-5 w-5" aria-hidden="true" /> Locations
           </h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-muted hover:bg-sunken">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             Airside passes can only be placed at active Airport locations. A location with passes on it can be archived,
             but not removed.
           </p>
@@ -86,17 +86,17 @@ export function ManageLocationsModal({
             </div>
           )}
 
-          <form onSubmit={handleAdd} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-5" aria-label="Add location">
+          <form onSubmit={handleAdd} className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-5" aria-label="Add location">
             <div>
-              <label htmlFor="loc-code" className="block text-sm font-medium text-slate-700">Code</label>
+              <label htmlFor="loc-code" className="block text-sm font-medium text-ink-2">Code</label>
               <input id="loc-code" type="text" maxLength={4} required value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="LHR" className={`${INPUT_CLASS} uppercase`} />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="loc-name" className="block text-sm font-medium text-slate-700">Name</label>
+              <label htmlFor="loc-name" className="block text-sm font-medium text-ink-2">Name</label>
               <input id="loc-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Heathrow" className={INPUT_CLASS} />
             </div>
             <div>
-              <label htmlFor="loc-region" className="block text-sm font-medium text-slate-700">Region</label>
+              <label htmlFor="loc-region" className="block text-sm font-medium text-ink-2">Region</label>
               <select id="loc-region" required value={region} onChange={(e) => setRegion(e.target.value)} className={INPUT_CLASS}>
                 {regionChoices.map((r) => (
                   <option key={r} value={r}>{r}</option>
@@ -104,7 +104,7 @@ export function ManageLocationsModal({
               </select>
             </div>
             <div>
-              <label htmlFor="loc-kind" className="block text-sm font-medium text-slate-700">Type</label>
+              <label htmlFor="loc-kind" className="block text-sm font-medium text-ink-2">Type</label>
               <select id="loc-kind" value={kind} onChange={(e) => setKind(e.target.value as (typeof LOCATION_KINDS)[number])} className={INPUT_CLASS}>
                 {LOCATION_KINDS.map((k) => (
                   <option key={k} value={k}>{k}</option>
@@ -112,7 +112,7 @@ export function ManageLocationsModal({
               </select>
             </div>
             <div className="sm:col-span-5">
-              <button type="submit" disabled={submitting} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+              <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50">
                 <Plus className="h-4 w-4" aria-hidden="true" /> Add location
               </button>
             </div>
@@ -120,7 +120,7 @@ export function ManageLocationsModal({
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="py-2 pr-3">Code</th>
                   <th scope="col" className="py-2 pr-3">Name</th>
@@ -131,9 +131,9 @@ export function ManageLocationsModal({
                   <th scope="col" className="py-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {locations.map((loc) => (
-                  <tr key={loc.id} className={loc.isArchived ? 'text-slate-400' : ''}>
+                  <tr key={loc.id} className={loc.isArchived ? 'text-muted' : ''}>
                     <td className="py-2 pr-3 font-mono font-semibold">{loc.code}</td>
                     <td className="py-2 pr-3">{loc.name}</td>
                     <td className="py-2 pr-3">{loc.region}</td>

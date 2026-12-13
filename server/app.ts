@@ -4,7 +4,6 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import cors from 'cors';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { DomainValidationError } from '../src/domain/statusEngine';
 import type {
@@ -23,7 +22,7 @@ interface CreateAppOptions {
  * Resolves the acting user from x-actor-* headers (primary), request body fallback,
  * or default seed/first user for unauthenticated API or test calls.
  */
-function extractActor(req: Request, store: JsonStore): ActorContext {
+function extractActor(req: Request, _store: JsonStore): ActorContext {
   const headerId = req.header('x-actor-id');
   const headerName = req.header('x-actor-name');
 
@@ -36,12 +35,8 @@ function extractActor(req: Request, store: JsonStore): ActorContext {
     return { id: bodyActor.id, name: bodyActor.name };
   }
 
-  const users = store.getUsers();
-  const fallback = users.find((u) => u.id === 'fse-alice') ?? users[0];
-  return {
-    id: fallback?.id ?? 'system',
-    name: fallback?.name ?? 'System User',
-  };
+  // Writes must say who is making them, so the audit log is never attributed to a guess.
+  throw new DomainValidationError('Changes must include x-actor-id and x-actor-name headers.');
 }
 
 function queryString(value: unknown): string | undefined {
@@ -51,7 +46,14 @@ function queryString(value: unknown): string | undefined {
 export function createApp(store: JsonStore, options: CreateAppOptions = {}): express.Express {
   const app = express();
 
-  app.use(cors());
+  app.disable('x-powered-by');
+  // The UI is served from this same origin, so no cross-origin access is needed.
+  app.use((_req: Request, res: Response, next: NextFunction) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'same-origin');
+    next();
+  });
   app.use(express.json({ limit: '1mb' }));
 
   const healthHandler = (_req: Request, res: Response) => {

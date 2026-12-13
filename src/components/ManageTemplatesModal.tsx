@@ -24,15 +24,13 @@ interface ManageTemplatesModalProps {
 }
 
 /** Compliance categories a new template can use. Airside passes are set up per airport instead. */
-const COMPLIANCE_CATEGORIES = TIMER_CATEGORIES.filter(
-  (c) => c !== 'Airport Pass' && !isAirsideCategory(c)
-) as TimerCategory[];
+const COMPLIANCE_CATEGORIES = TIMER_CATEGORIES.filter((c) => !isAirsideCategory(c)) as TimerCategory[];
 
 const INPUT_CLASS =
-  'mt-1 block min-h-[40px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
+  'mt-1 block min-h-[44px] w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none';
 
 const BTN_SMALL =
-  'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[36px] items-center gap-1 rounded-lg border border-line-strong px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-sunken disabled:cursor-not-allowed disabled:opacity-50';
 
 interface EditDraft {
   name: string;
@@ -114,16 +112,16 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true" aria-labelledby="templates-title">
-      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-3">
-          <h2 id="templates-title" className="text-lg font-semibold text-slate-900">Pass Templates</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+      <div className="flex max-h-[90vh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl bg-surface shadow-xl">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
+          <h2 id="templates-title" className="text-lg font-semibold text-ink">Pass Templates</h2>
+          <button type="button" onClick={onClose} aria-label="Close" className="rounded-lg p-2 text-muted hover:bg-sunken">
             <X className="h-5 w-5" aria-hidden="true" />
           </button>
         </div>
 
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
-          <p className="text-sm text-slate-600">
+          <p className="text-sm text-muted">
             Templates set the defaults for new passes. Changing a template does not change passes that already exist.
           </p>
 
@@ -133,13 +131,13 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
             </div>
           )}
 
-          <form onSubmit={handleAdd} className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6" aria-label="Add template">
+          <form onSubmit={handleAdd} className="grid gap-3 rounded-xl border border-line p-4 sm:grid-cols-6" aria-label="Add template">
             <div className="sm:col-span-2">
-              <label htmlFor="tpl-name" className="block text-sm font-medium text-slate-700">Name</label>
+              <label htmlFor="tpl-name" className="block text-sm font-medium text-ink-2">Name</label>
               <input id="tpl-name" type="text" required value={name} onChange={(e) => setName(e.target.value)} placeholder="Fire Marshal Training" className={INPUT_CLASS} />
             </div>
             <div className="sm:col-span-2">
-              <label htmlFor="tpl-category" className="block text-sm font-medium text-slate-700">Category</label>
+              <label htmlFor="tpl-category" className="block text-sm font-medium text-ink-2">Category</label>
               <select id="tpl-category" value={category} onChange={(e) => setCategory(e.target.value as TimerCategory)} className={INPUT_CLASS}>
                 {COMPLIANCE_CATEGORIES.map((c) => (
                   <option key={c} value={c}>{c}</option>
@@ -147,7 +145,7 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
               </select>
             </div>
             <div>
-              <label htmlFor="tpl-mode" className="block text-sm font-medium text-slate-700">Expiry mode</label>
+              <label htmlFor="tpl-mode" className="block text-sm font-medium text-ink-2">Expiry mode</label>
               <select id="tpl-mode" value={mode} onChange={(e) => setMode(e.target.value as TimerMode)} className={INPUT_CLASS}>
                 {TIMER_MODES.map((m) => (
                   <option key={m} value={m}>{m === 'FixedExpiry' ? 'Fixed expiry' : 'Inactivity'}</option>
@@ -155,19 +153,19 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
               </select>
             </div>
             <div>
-              <label htmlFor="tpl-interval" className="block text-sm font-medium text-slate-700">Interval (days)</label>
+              <label htmlFor="tpl-interval" className="block text-sm font-medium text-ink-2">Interval (days)</label>
               <input id="tpl-interval" type="number" min={1} required value={interval} onChange={(e) => setInterval(e.target.value)} className={INPUT_CLASS} />
             </div>
             <div>
-              <label htmlFor="tpl-warning" className="block text-sm font-medium text-slate-700">Warning (days)</label>
+              <label htmlFor="tpl-warning" className="block text-sm font-medium text-ink-2">Warning (days)</label>
               <input id="tpl-warning" type="number" min={0} required value={warning} onChange={(e) => setWarning(e.target.value)} className={INPUT_CLASS} />
             </div>
             <div className="sm:col-span-5">
-              <label htmlFor="tpl-description" className="block text-sm font-medium text-slate-700">Description</label>
+              <label htmlFor="tpl-description" className="block text-sm font-medium text-ink-2">Description</label>
               <input id="tpl-description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} className={INPUT_CLASS} />
             </div>
             <div className="flex items-end">
-              <button type="submit" disabled={submitting} className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-700 disabled:opacity-50">
+              <button type="submit" disabled={submitting} className="inline-flex min-h-[44px] items-center gap-1.5 rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white hover:bg-primary-hover disabled:opacity-50">
                 <Plus className="h-4 w-4" aria-hidden="true" /> Add
               </button>
             </div>
@@ -175,7 +173,7 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
 
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="border-b border-line text-xs uppercase tracking-wide text-muted">
                 <tr>
                   <th scope="col" className="py-2 pr-3">Name</th>
                   <th scope="col" className="py-2 pr-3">Category</th>
@@ -185,11 +183,11 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
                   <th scope="col" className="py-2"><span className="sr-only">Actions</span></th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-line">
                 {templates.map((t) => {
                   const isEditing = editingId === t.id && draft !== null;
                   return (
-                    <tr key={t.id} className={t.isArchived ? 'text-slate-400' : ''}>
+                    <tr key={t.id} className={t.isArchived ? 'text-muted' : ''}>
                       <td className="py-2 pr-3">
                         {isEditing ? (
                           <>
@@ -201,7 +199,7 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
                         ) : (
                           <>
                             <div className="font-medium">{t.name}</div>
-                            {t.description && <div className="text-xs text-slate-500">{t.description}</div>}
+                            {t.description && <div className="text-xs text-muted">{t.description}</div>}
                           </>
                         )}
                       </td>
@@ -211,9 +209,9 @@ export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }:
                         {isEditing ? (
                           <div className="flex gap-2">
                             <label className="sr-only" htmlFor={`edit-interval-${t.id}`}>Interval days</label>
-                            <input id={`edit-interval-${t.id}`} type="number" min={1} value={draft.defaultIntervalDays} onChange={(e) => setDraft({ ...draft, defaultIntervalDays: e.target.value })} className="w-20 rounded-lg border border-slate-300 px-2 py-1" />
+                            <input id={`edit-interval-${t.id}`} type="number" min={1} value={draft.defaultIntervalDays} onChange={(e) => setDraft({ ...draft, defaultIntervalDays: e.target.value })} className="w-20 rounded-lg border border-line-strong px-2 py-1" />
                             <label className="sr-only" htmlFor={`edit-warning-${t.id}`}>Warning days</label>
-                            <input id={`edit-warning-${t.id}`} type="number" min={0} value={draft.defaultWarningDays} onChange={(e) => setDraft({ ...draft, defaultWarningDays: e.target.value })} className="w-20 rounded-lg border border-slate-300 px-2 py-1" />
+                            <input id={`edit-warning-${t.id}`} type="number" min={0} value={draft.defaultWarningDays} onChange={(e) => setDraft({ ...draft, defaultWarningDays: e.target.value })} className="w-20 rounded-lg border border-line-strong px-2 py-1" />
                           </div>
                         ) : (
                           `${t.defaultIntervalDays}d / ${t.defaultWarningDays}d`

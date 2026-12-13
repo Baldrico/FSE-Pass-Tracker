@@ -69,19 +69,19 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
       aria-modal="true"
       aria-labelledby="renew-modal-title"
     >
-      <div className="w-full max-w-md rounded-xl bg-white shadow-2xl ring-1 ring-slate-200">
-        <div className="flex items-center justify-between border-b border-slate-200 px-5 py-4">
+      <div className="w-full max-w-md rounded-xl bg-surface shadow-2xl ring-1 ring-line">
+        <div className="flex items-center justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2">
             <RefreshCw className="h-5 w-5 text-blue-600" />
-            <h2 id="renew-modal-title" className="text-base font-bold text-slate-900">
+            <h2 id="renew-modal-title" className="text-base font-bold text-ink">
               Renew Compliance Timer
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-ink"
           >
             <X className="h-5 w-5" />
           </button>
@@ -89,18 +89,18 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
 
         <form onSubmit={handleSubmit} className="space-y-4 px-5 py-4">
           <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm">
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-slate-700">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wide text-ink-2">
               <UserCheck className="h-3.5 w-3.5 shrink-0" />
               <span>Engineer: {item.engineerName}</span>
             </div>
-            <p className="mt-1 font-semibold text-slate-900">{item.title}</p>
-            <p className="mt-0.5 text-xs text-slate-600">
+            <p className="mt-1 font-semibold text-ink">{item.title}</p>
+            <p className="mt-0.5 text-xs text-muted">
               Current expiry: {item.effectiveExpiryDate}
             </p>
           </div>
 
           <div>
-            <label htmlFor="renew-completion" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="renew-completion" className="block text-sm font-medium text-ink-2">
               Renewal / Completion Date
             </label>
             <input
@@ -110,12 +110,12 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               max={today}
               value={completionDate}
               onChange={(e) => handleCompletionDateChange(e.target.value)}
-              className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="mt-1 block min-h-[44px] w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
           </div>
 
           <div>
-            <label htmlFor="renew-expiry" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="renew-expiry" className="block text-sm font-medium text-ink-2">
               New Expiry Date
             </label>
             <input
@@ -129,12 +129,12 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
                 setConfirmShorter(false);
                 setNewExpiryDate(e.target.value);
               }}
-              className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="mt-1 block min-h-[44px] w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
           </div>
 
           <div>
-            <label htmlFor="renew-notes" className="block text-sm font-medium text-slate-700">
+            <label htmlFor="renew-notes" className="block text-sm font-medium text-ink-2">
               Notes (optional)
             </label>
             <textarea
@@ -143,11 +143,11 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder="e.g. Passed annual MOT, certificate uploaded"
-              className="mt-1 block w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+              className="mt-1 block w-full rounded-lg border border-line-strong px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
             />
           </div>
 
-          <p className="text-xs text-slate-600" aria-live="polite">
+          <p className="text-xs text-muted" aria-live="polite">
             Expiry will change from <b>{item.effectiveExpiryDate}</b> to <b>{newExpiryDate}</b>
             {shortensExpiry && ' (earlier than the current expiry)'}.
           </p>
@@ -171,7 +171,7 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
             <button
               type="button"
               onClick={onClose}
-              className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink-2 hover:bg-sunken"
             >
               Cancel
             </button>

@@ -1,6 +1,6 @@
 /**
- * Immutable audit log view: filters and groups every visit, unpark, renewal,
- * create, update, and archive event by UTC day, highlighting backdated entries.
+ * Immutable audit log view: filters and groups every visit, renewal, create, update,
+ * archive and settings change by London day, highlighting backdated entries.
  */
 import { Fragment, useMemo, useState } from 'react';
 import { History, Search } from 'lucide-react';
@@ -26,6 +26,8 @@ interface ActivityLogPageProps {
 const ACTION_BADGE: Record<ActivityActionType, string> = {
   Visit: 'tier-green',
   Unpark: 'tier-orange',
+  Location: 'bg-sunken text-ink-2',
+  Template: 'bg-sunken text-ink-2',
   Renewal: 'tier-green',
   Created: 'bg-sunken text-ink',
   Updated: 'bg-sunken text-ink-2',
@@ -34,6 +36,18 @@ const ACTION_BADGE: Record<ActivityActionType, string> = {
 
 const CONTROL_CLASS =
   'min-h-[44px] rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink';
+
+/** Clock time in London, matching the day headings (legacy "Unpark" rows keep their badge). */
+function formatLondonTime(timestamp: string): string {
+  const d = new Date(timestamp);
+  if (Number.isNaN(d.getTime())) return timestamp.slice(11, 16);
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Europe/London',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(d);
+}
 
 function formatDayHeading(isoDate: string): string {
   const d = new Date(`${isoDate}T00:00:00Z`);
@@ -135,7 +149,8 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
         >
           <option value="All">All actions</option>
           <option value="Visit">Visit</option>
-          <option value="Unpark">Unpark</option>
+          <option value="Location">Location</option>
+          <option value="Template">Template</option>
           <option value="Renewal">Renewal</option>
           <option value="Created">Created</option>
           <option value="Updated">Updated</option>
@@ -222,8 +237,8 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
                       return (
                         <tr key={entry.id} className="border-t border-line align-top hover:bg-sunken/50">
                           <td className="px-5 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
-                            {entry.loggedTimestamp.slice(11, 16)}
-                            <span className="ml-1 text-[11px] text-muted">UTC</span>
+                            {formatLondonTime(entry.loggedTimestamp)}
+                            <span className="ml-1 text-[11px] text-muted">London</span>
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
                             <span

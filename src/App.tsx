@@ -100,7 +100,7 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
-  const [addUserModalOpen, setAddUserModalOpen] = useState(false);
+  const [usersModalOpen, setUsersModalOpen] = useState(false);
   const [locationsModalOpen, setLocationsModalOpen] = useState(false);
   const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
   const [allTemplates, setAllTemplates] = useState<TimerTemplate[]>([]);
@@ -143,7 +143,9 @@ export function App({ dataService = apiDataService }: AppProps) {
     setVisitModalItem(null);
     setRenewModalItem(null);
     setFormModal(null);
-    setAddUserModalOpen(false);
+    setUsersModalOpen(false);
+    setLocationsModalOpen(false);
+    setTemplatesModalOpen(false);
     setActionError(null);
     clearToast();
   }, [clearToast]);
@@ -154,7 +156,7 @@ export function App({ dataService = apiDataService }: AppProps) {
       dataService.getTemplates(),
       dataService.getTimers(),
       dataService.getAuditLog(),
-      dataService.getLocations(),
+      dataService.getLocations(true),
     ]);
     const sorted = sortUsersByName(u);
     setUsers(sorted);
@@ -480,7 +482,7 @@ export function App({ dataService = apiDataService }: AppProps) {
         users={users}
         activeUser={activeUser}
         onUserChange={handleSelectActiveUser}
-        onOpenAddUser={() => setAddUserModalOpen(true)}
+        onOpenUsers={() => setUsersModalOpen(true)}
         onOpenLocations={() => setLocationsModalOpen(true)}
         onOpenTemplates={() => {
           void refreshTemplates();
@@ -606,12 +608,12 @@ export function App({ dataService = apiDataService }: AppProps) {
         />
       )}
 
-      {addUserModalOpen && (
+      {usersModalOpen && (
         <ManageUsersModal
           users={users}
           timers={timers}
           existingRegions={existingRegions}
-          onClose={() => setAddUserModalOpen(false)}
+          onClose={() => setUsersModalOpen(false)}
           onCreate={handleCreateUser}
           onDelete={handleDeleteUser}
         />

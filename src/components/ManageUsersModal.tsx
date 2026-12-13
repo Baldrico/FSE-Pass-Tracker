@@ -100,30 +100,30 @@ export function ManageUsersModal({
       aria-modal="true"
       aria-labelledby="manage-users-modal-title"
     >
-      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-white shadow-2xl ring-1 ring-slate-200">
-        <div className="flex items-start justify-between border-b border-slate-100 px-5 py-4">
+      <div className="flex max-h-[90vh] w-full max-w-lg flex-col rounded-2xl bg-surface shadow-2xl ring-1 ring-line">
+        <div className="flex items-start justify-between border-b border-line px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
               <Users className="h-5 w-5" />
             </div>
             <div>
-              <h2 id="manage-users-modal-title" className="text-base font-bold text-slate-900">
+              <h2 id="manage-users-modal-title" className="text-base font-bold text-ink">
                 Manage Users
               </h2>
-              <p className="text-xs text-slate-500">Add or remove FSE team members</p>
+              <p className="text-xs text-muted">Add or remove FSE team members</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close modal"
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            aria-label="Close"
+            className="rounded-lg p-1.5 text-muted hover:bg-sunken hover:text-muted"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        <div className="flex gap-1 border-b border-slate-100 bg-slate-50 px-5 py-2">
+        <div className="flex gap-1 border-b border-line bg-sunken px-5 py-2">
           <button
             type="button"
             onClick={() => {
@@ -132,8 +132,8 @@ export function ManageUsersModal({
             }}
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
               tab === 'add'
-                ? 'bg-emerald-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                ? 'bg-primary text-white shadow-xs'
+                : 'text-muted hover:bg-line/70 hover:text-ink'
             }`}
           >
             <UserPlus className="h-4 w-4" />
@@ -148,7 +148,7 @@ export function ManageUsersModal({
             className={`inline-flex min-h-[38px] items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${
               tab === 'delete'
                 ? 'bg-rose-600 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-200/70 hover:text-slate-900'
+                : 'text-muted hover:bg-line/70 hover:text-ink'
             }`}
           >
             <Trash2 className="h-4 w-4" />
@@ -168,7 +168,7 @@ export function ManageUsersModal({
         {tab === 'add' ? (
           <form onSubmit={handleAddSubmit} className="space-y-4 overflow-y-auto px-5 py-4">
             <div>
-              <label htmlFor="new-user-name" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="new-user-name" className="block text-sm font-medium text-ink-2">
                 Full Name
               </label>
               <input
@@ -178,14 +178,14 @@ export function ManageUsersModal({
                 placeholder="Name Surname"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="mt-1 block w-full min-h-[44px] rounded-lg border border-line-strong px-3 py-2 text-sm text-ink focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               />
             </div>
 
             <div>
               <label
                 htmlFor="new-user-region"
-                className="block text-sm font-medium text-slate-700"
+                className="block text-sm font-medium text-ink-2"
               >
                 Region
               </label>
@@ -197,7 +197,7 @@ export function ManageUsersModal({
                 placeholder="e.g. South East"
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
-                className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="mt-1 block w-full min-h-[44px] rounded-lg border border-line-strong px-3 py-2 text-sm text-ink focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               />
               <datalist id="existing-regions-list">
                 {existingRegions.map((r) => (
@@ -207,7 +207,7 @@ export function ManageUsersModal({
             </div>
 
             <div>
-              <label htmlFor="new-user-email" className="block text-sm font-medium text-slate-700">
+              <label htmlFor="new-user-email" className="block text-sm font-medium text-ink-2">
                 Email
               </label>
               <input
@@ -217,22 +217,22 @@ export function ManageUsersModal({
                 placeholder="name@example.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="mt-1 block w-full min-h-[44px] rounded-lg border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                className="mt-1 block w-full min-h-[44px] rounded-lg border border-line-strong px-3 py-2 text-sm text-ink focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
               />
             </div>
 
-            <div className="flex items-center justify-end gap-2 border-t border-slate-100 pt-3">
+            <div className="flex items-center justify-end gap-2 border-t border-line pt-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[44px] rounded-lg border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-4 py-2 text-sm font-medium text-ink-2 hover:bg-sunken"
               >
                 Cancel
               </button>
               <button
                 type="submit"
                 disabled={submitting}
-                className="min-h-[44px] rounded-lg bg-emerald-600 px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                className="min-h-[44px] rounded-lg bg-primary px-4 py-2 text-sm font-semibold text-white shadow-sm hover:bg-primary-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {submitting ? 'Creating...' : 'Create User'}
               </button>
@@ -242,23 +242,23 @@ export function ManageUsersModal({
           <div className="flex min-h-0 flex-1 flex-col px-5 py-4">
             <div className="mb-3 flex flex-col gap-2 sm:flex-row">
               <div className="relative flex-1">
-                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted" />
                 <input
                   type="text"
                   aria-label="Filter users"
                   placeholder="Search name, region, or email..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
-                  className="min-h-[40px] w-full rounded-lg border border-slate-300 py-1.5 pr-3 pl-9 text-sm focus:border-emerald-500 focus:outline-none"
+                  className="min-h-[44px] w-full rounded-lg border border-line-strong py-1.5 pr-3 pl-9 text-sm focus:border-emerald-500 focus:outline-none"
                 />
               </div>
             </div>
 
-            <p className="mb-2 text-xs text-slate-500">
+            <p className="mb-2 text-xs text-muted">
               Deleting a user archives their active timers while preserving Activity Log history.
             </p>
 
-            <ul className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto rounded-lg border border-slate-200">
+            <ul className="min-h-0 flex-1 divide-y divide-line overflow-y-auto rounded-lg border border-line">
               {filteredUsers.map((u) => {
                 const count = timerCountByUser.get(u.id) ?? 0;
                 const isConfirming = confirmingId === u.id;
@@ -266,13 +266,13 @@ export function ManageUsersModal({
                 return (
                   <li
                     key={u.id}
-                    className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-slate-50"
+                    className="flex items-center justify-between gap-2 px-3 py-2.5 text-sm hover:bg-sunken"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="truncate font-semibold text-slate-900">{u.name}</span>
+                        <span className="truncate font-semibold text-ink">{u.name}</span>
                       </div>
-                      <div className="truncate text-xs text-slate-500">
+                      <div className="truncate text-xs text-muted">
                         {u.region ? `${u.region} · ` : ''}
                         {u.email}
                         {count > 0 ? ` · ${count} timer${count === 1 ? '' : 's'}` : ''}
@@ -294,7 +294,7 @@ export function ManageUsersModal({
                             type="button"
                             disabled={isDeleting}
                             onClick={() => setConfirmingId(null)}
-                            className="min-h-[34px] rounded-md border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                            className="min-h-[34px] rounded-md border border-line-strong bg-surface px-2.5 py-1 text-xs font-medium text-ink-2 hover:bg-sunken"
                           >
                             Cancel
                           </button>
@@ -315,17 +315,17 @@ export function ManageUsersModal({
                 );
               })}
               {filteredUsers.length === 0 && (
-                <li className="px-4 py-6 text-center text-xs text-slate-500">
+                <li className="px-4 py-6 text-center text-xs text-muted">
                   No matching users found.
                 </li>
               )}
             </ul>
 
-            <div className="mt-3 flex justify-end border-t border-slate-100 pt-3">
+            <div className="mt-3 flex justify-end border-t border-line pt-3">
               <button
                 type="button"
                 onClick={onClose}
-                className="min-h-[40px] rounded-lg border border-slate-300 bg-white px-4 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                className="min-h-[44px] rounded-lg border border-line-strong bg-surface px-4 py-1.5 text-sm font-medium text-ink-2 hover:bg-sunken"
               >
                 Done
               </button>

@@ -49,7 +49,9 @@ export type ActivityActionType =
   | 'Visit'
   | 'Unpark'
   | 'Renewal'
-  | 'Archived';
+  | 'Archived'
+  | 'Location'
+  | 'Template';
 
 export interface UserProfile {
   id: string;
@@ -99,15 +101,6 @@ export interface UpdateTemplateInput {
   isArchived?: boolean;
 }
 
-export interface TemplateLogEntry {
-  id: string;
-  action: 'Created' | 'Updated' | 'Archived' | 'Restored';
-  templateId: string;
-  templateName: string;
-  notes: string;
-  actorName: string;
-  timestamp: string;
-}
 
 export interface TrackerItem {
   id: string;
@@ -245,11 +238,3 @@ export interface UpdateLocationInput {
   isArchived?: boolean;
 }
 
-export interface LocationLogEntry {
-  id: string;
-  action: 'Created' | 'Updated' | 'Archived' | 'Restored' | 'Removed';
-  code: string;
-  notes: string;
-  actorName: string;
-  timestamp: string;
-}
