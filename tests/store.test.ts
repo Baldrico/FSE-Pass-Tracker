@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { JsonStore } from '../server/store';
+import { ConflictError, JsonStore } from '../server/store';
 import { DomainValidationError } from '../src/domain/statusEngine';
 import type { ActorContext, UrgencyTier } from '../src/types/tracker';
 
@@ -188,5 +188,96 @@ describe('JsonStore & dynamic seed', () => {
     ]);
     expect(store.getTemplates().some((t) => t.id === 'tpl-retired-site')).toBe(false);
     expect(store.getTemplates()).toHaveLength(39);
+  });
+});
+
+describe('JsonStore.undoVisit', () => {
+  let tmpDir: string;
+  let storePath: string;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'fse-pass-undo-'));
+    storePath = path.join(tmpDir, 'store.json');
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function findVisitableTimer(store: JsonStore) {
+    const today = '2026-12-07';
+    const item = store
+      .getTimers()
+      .find((t) => t.mode === 'Inactivity' && t.status !== 'Parked' && (t.lastActivityDate ?? '') < today);
+    expect(item).toBeDefined();
+    return item!;
+  }
+
+  it('restores the previous last-activity date and expiry, and keeps the visit in the audit log', () => {
+    const store = new JsonStore(storePath, fixedNow);
+    const before = findVisitableTimer(store);
+    const afterVisit = store.logVisit(before.id, { activityDate: '2026-12-07' }, aliceActor);
+
+    const restored = store.undoVisit(
+      before.id,
+      {
+        expectedUpdatedAt: afterVisit.updatedAt,
+        visitDate: '2026-12-07',
+        restoreLastActivityDate: before.lastActivityDate!,
+      },
+      aliceActor
+    );
+
+    expect(restored.lastActivityDate).toBe(before.lastActivityDate);
+    expect(restored.expiryDate).toBe(before.expiryDate);
+
+    const log = store.getAuditLog({ trackerItemId: before.id });
+    expect(log[0].actionType).toBe('Updated');
+    expect(log[0].notes).toContain('2026-12-07');
+    expect(log.some((e) => e.actionType === 'Visit')).toBe(true);
+  });
+
+  it('refuses to undo when the timer changed after the visit', () => {
+    // A ticking clock so the later edit gets a distinct updatedAt from the visit.
+    let tick = 0;
+    const ticking = () => new Date(Date.parse('2026-12-07T12:00:00.000Z') + tick++ * 1000);
+    const store = new JsonStore(storePath, ticking);
+    const before = findVisitableTimer(store);
+    const afterVisit = store.logVisit(before.id, { activityDate: '2026-12-07' }, aliceActor);
+    store.updateTimer(
+      before.id,
+      { notes: 'edited later', expectedUpdatedAt: afterVisit.updatedAt },
+      aliceActor
+    );
+
+    expect(() =>
+      store.undoVisit(
+        before.id,
+        {
+          expectedUpdatedAt: afterVisit.updatedAt,
+          visitDate: '2026-12-07',
+          restoreLastActivityDate: before.lastActivityDate!,
+        },
+        aliceActor
+      )
+    ).toThrow(ConflictError);
+  });
+
+  it('rejects a restore date in the future', () => {
+    const store = new JsonStore(storePath, fixedNow);
+    const before = findVisitableTimer(store);
+    const afterVisit = store.logVisit(before.id, { activityDate: '2026-12-07' }, aliceActor);
+
+    expect(() =>
+      store.undoVisit(
+        before.id,
+        {
+          expectedUpdatedAt: afterVisit.updatedAt,
+          visitDate: '2026-12-07',
+          restoreLastActivityDate: '2027-01-01',
+        },
+        aliceActor
+      )
+    ).toThrow(DomainValidationError);
   });
 });

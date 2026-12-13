@@ -25,6 +25,11 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  /** A renewal that moves the expiry earlier needs a second press, so a typo can't shorten a timer silently. */
+  const [confirmShorter, setConfirmShorter] = useState(false);
+
+  const shortensExpiry =
+    isValidIsoDate(newExpiryDate) && newExpiryDate < item.effectiveExpiryDate;
 
   const handleCompletionDateChange = (nextCompletion: string) => {
     setCompletionDate(nextCompletion);
@@ -38,6 +43,10 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (shortensExpiry && !confirmShorter) {
+      setConfirmShorter(true);
+      return;
+    }
     setSubmitting(true);
     try {
       await onSubmit({
@@ -117,6 +126,7 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
               value={newExpiryDate}
               onChange={(e) => {
                 setExpiryManuallyEdited(true);
+                setConfirmShorter(false);
                 setNewExpiryDate(e.target.value);
               }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/30"
@@ -137,6 +147,20 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
             />
           </div>
 
+          <p className="text-xs text-slate-600" aria-live="polite">
+            Expiry will change from <b>{item.effectiveExpiryDate}</b> to <b>{newExpiryDate}</b>
+            {shortensExpiry && ' (earlier than the current expiry)'}.
+          </p>
+
+          {confirmShorter && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              This new expiry is earlier than the current one. Press the button again to confirm.
+            </div>
+          )}
+
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
@@ -154,9 +178,15 @@ export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
             <button
               type="submit"
               disabled={submitting}
-              className="min-h-[44px] rounded-lg bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50"
+              className={`min-h-[44px] rounded-lg px-4 py-2 text-sm font-semibold text-white disabled:opacity-50 ${
+                confirmShorter ? 'bg-amber-600 hover:bg-amber-700' : 'bg-blue-600 hover:bg-blue-700'
+              }`}
             >
-              {submitting ? 'Saving...' : `Save Renewal for ${firstName}`}
+              {submitting
+                ? 'Saving...'
+                : confirmShorter
+                  ? 'Confirm shorter expiry'
+                  : `Save Renewal for ${firstName}`}
             </button>
           </div>
         </form>

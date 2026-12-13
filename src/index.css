@@ -12,7 +12,8 @@
   --sunken: #f5f8fb;
   --ink: #173a56;
   --ink-2: #2e5370;
-  --muted: #6b8499;
+  /* Darkened from #6b8499 so secondary text meets WCAG AA (4.5:1) on every surface. */
+  --muted: #56708a;
   --line: #d5e0e8;
   --line-strong: #c6d3de;
   --primary: #1f4e78;
@@ -282,6 +283,40 @@
 
   input::placeholder,
   textarea::placeholder {
-    color: #64748b;
+    color: #8ea3b5;
+  }
+}
+
+/* Printed output: drop screen chrome, keep the dispatch table legible on paper. */
+@media print {
+  body,
+  .min-h-screen {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .shadow-lg,
+  .shadow-2xl {
+    box-shadow: none !important;
+  }
+
+  .urgency-pulsing {
+    animation: none !important;
+    background-color: #ffffff !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    border: 1px solid #000000;
+  }
+
+  table {
+    font-size: 11px;
+  }
+
+  thead {
+    display: table-header-group;
+  }
+
+  tr {
+    break-inside: avoid;
   }
 }

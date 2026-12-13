@@ -10,6 +10,8 @@ import {
   applyVisitToTimer,
   computeTimerStatus,
   DomainValidationError,
+  diffDays,
+  isValidIsoDate,
   matchesStatusFilter,
   resolveTimerSchedule,
   todayIso,
@@ -30,6 +32,7 @@ import {
   type TimerTemplate,
   type TrackerItem,
   type TrackerItemWithStatus,
+  type UndoVisitInput,
   type UpdateTimerInput,
   type UserProfile,
 } from '../src/types/tracker';
@@ -577,6 +580,58 @@ export class JsonStore {
       notes:
         (rawNotes && rawNotes.length > 0 ? rawNotes : null) ||
         (actionType === 'Unpark' ? 'Pass unparked via airside swipe.' : 'Airside visit logged.'),
+    });
+    this.persist(this.data);
+    return computeTimerStatus(item, today);
+  }
+
+  /**
+   * Reverses a visit logged by mistake. Only allowed while the timer is unchanged since the
+   * visit (optimistic concurrency via expectedUpdatedAt). Restores the previous last-activity
+   * date and recalculates expiry. Appends an "Updated" audit entry, so history is never deleted.
+   */
+  undoVisit(id: string, input: UndoVisitInput, actor: ActorContext): TrackerItemWithStatus {
+    const today = this.today();
+    const item = this.data.items.find((i) => i.id === id && !i.isArchived);
+    if (!item) {
+      throw new NotFoundError(`Active timer "${id}" not found.`);
+    }
+    if (item.mode !== 'Inactivity') {
+      throw new DomainValidationError('Undo is only supported for Inactivity timers.');
+    }
+    if (typeof input.expectedUpdatedAt !== 'string' || input.expectedUpdatedAt !== item.updatedAt) {
+      throw new ConflictError(
+        'This timer has changed since the visit was logged, so it cannot be undone. Check the Activity Log instead.'
+      );
+    }
+    if (!isValidIsoDate(input.visitDate) || diffDays(input.visitDate, today) > 0) {
+      throw new DomainValidationError('Visit date must be a valid date that is not in the future.');
+    }
+    const restore = input.restoreLastActivityDate;
+    if (typeof restore !== 'string' || !isValidIsoDate(restore) || diffDays(restore, today) > 0) {
+      throw new DomainValidationError(
+        'restoreLastActivityDate must be a valid date that is not in the future.'
+      );
+    }
+
+    const previousExpiry = item.expiryDate;
+    const { lastActivityDate, expiryDate } = resolveTimerSchedule(
+      { mode: item.mode, intervalDays: item.intervalDays, lastActivityDate: restore },
+      today
+    );
+    item.lastActivityDate = lastActivityDate;
+    item.expiryDate = expiryDate;
+    item.updatedAt = this.nowIso();
+    item.updatedBy = actor.name;
+
+    this.appendAudit({
+      item,
+      actionType: 'Updated',
+      activityDate: today,
+      actor,
+      previousExpiryDate: previousExpiry,
+      newExpiryDate: item.expiryDate,
+      notes: `Undo of airside visit dated ${input.visitDate}.`,
     });
     this.persist(this.data);
     return computeTimerStatus(item, today);

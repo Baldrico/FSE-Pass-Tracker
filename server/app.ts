@@ -105,6 +105,10 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.logVisit(req.params.id, req.body, extractActor(req, store)));
   });
 
+  app.post('/api/timers/:id/undo-visit', (req: Request, res: Response) => {
+    res.json(store.undoVisit(req.params.id, req.body, extractActor(req, store)));
+  });
+
   app.post('/api/timers/:id/renew', (req: Request, res: Response) => {
     res.json(store.renewTimer(req.params.id, req.body, extractActor(req, store)));
   });

@@ -163,6 +163,16 @@ export interface LogVisitInput {
   notes?: string;
 }
 
+/** Reverses a mistakenly logged visit. The server only accepts it if the timer is unchanged since. */
+export interface UndoVisitInput {
+  /** updatedAt of the timer as it stood right after the visit was logged. */
+  expectedUpdatedAt: string;
+  /** Date of the visit being undone (YYYY-MM-DD), recorded in the audit note. */
+  visitDate: string;
+  /** Last-activity date to restore (the value before the visit). */
+  restoreLastActivityDate: string;
+}
+
 export interface RenewTimerInput {
   newExpiryDate: string;
   completionDate?: string;

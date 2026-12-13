@@ -10,6 +10,7 @@ import type {
   CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
+  UndoVisitInput,
   TimerFilter,
   TimerTemplate,
   TrackerItemWithStatus,
@@ -46,6 +47,7 @@ export interface IDataService {
     input: RenewTimerInput,
     actor: ActorContext
   ): Promise<TrackerItemWithStatus>;
+  undoVisit(id: string, input: UndoVisitInput, actor: ActorContext): Promise<TrackerItemWithStatus>;
   getAuditLog(filters?: AuditFilter): Promise<ActivityLogEntry[]>;
 }
 
@@ -185,6 +187,18 @@ export class ApiDataService implements IDataService {
   ): Promise<TrackerItemWithStatus> {
     return this.request<TrackerItemWithStatus>(
       `/timers/${encodeURIComponent(id)}/renew`,
+      { method: 'POST', body: JSON.stringify(input) },
+      actor
+    );
+  }
+
+  undoVisit(
+    id: string,
+    input: UndoVisitInput,
+    actor: ActorContext
+  ): Promise<TrackerItemWithStatus> {
+    return this.request<TrackerItemWithStatus>(
+      `/timers/${encodeURIComponent(id)}/undo-visit`,
       { method: 'POST', body: JSON.stringify(input) },
       actor
     );

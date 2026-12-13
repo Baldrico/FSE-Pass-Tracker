@@ -146,7 +146,9 @@ export class SharePointRestDataService implements IDataService {
   }
 
   // Remaining methods follow the same 1:1 REST pattern:
-  // - createTimer / updateTimer / archiveTimer / renewTimer / getTemplates / getAuditLog
+  // - createTimer / updateTimer / archiveTimer / renewTimer / undoVisit / getTemplates / getAuditLog
+  // - undoVisit: PATCH TrackerItem only if `updatedAt` still matches (optimistic concurrency),
+  //   restoring the previous `LastActivityDate`, then write an "Updated" ActivityLog row.
   // - getUsers / createUser / deleteUser (FSE-only profiles with no role column):
   //   pull from an Entra ID security group (read-only) or back with a 4th `FseProfiles`
   //   SharePoint list (`Title`, `Region`, `Email`) if admins manage FSEs in-app;

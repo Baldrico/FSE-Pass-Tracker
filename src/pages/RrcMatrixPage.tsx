@@ -2,8 +2,17 @@
  * Read-only RRC Dispatch dashboard: priority triage lists ("Due today", "Next 5 days",
  * "Parked / expired") plus filterable Dispatch Table and Airport x FSE coverage Grid.
  */
-import { useEffect, useMemo, useState } from 'react';
-import { Grid3X3, List, Search } from 'lucide-react';
+import { Fragment, useEffect, useMemo, useState } from 'react';
+import {
+  ArrowDown,
+  ArrowUp,
+  ArrowUpDown,
+  Download,
+  Grid3X3,
+  List,
+  Printer,
+  Search,
+} from 'lucide-react';
 import {
   getAirportTemplates,
   getAirsideShortTag,
@@ -11,7 +20,8 @@ import {
 } from '../components/CategoryIcon';
 import { StatusBadge } from '../components/StatusBadge';
 import type { SummaryPillStatus } from '../components/TopBar';
-import { matchesStatusFilter } from '../domain/statusEngine';
+import { downloadCsv, toCsv } from '../domain/csv';
+import { matchesStatusFilter, todayIso, URGENCY_ORDER } from '../domain/statusEngine';
 import {
   isAirsideCategory,
   type AirsideCategory,
@@ -35,6 +45,45 @@ interface RrcMatrixPageProps {
 }
 
 type ViewMode = 'table' | 'grid';
+type SortKey = 'expiry' | 'engineer' | 'pass' | 'status' | 'last';
+type SortDir = 'asc' | 'desc';
+type GroupBy = 'none' | 'engineer' | 'airport';
+
+const SORT_COMPARATORS: Record<SortKey, (a: TrackerItemWithStatus, b: TrackerItemWithStatus) => number> = {
+  expiry: (a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate),
+  engineer: (a, b) => a.engineerName.localeCompare(b.engineerName),
+  pass: (a, b) => a.title.localeCompare(b.title),
+  status: (a, b) =>
+    URGENCY_ORDER[a.urgencyTier] - URGENCY_ORDER[b.urgencyTier] || a.daysRemaining - b.daysRemaining,
+  last: (a, b) => (a.lastActivityDate ?? '').localeCompare(b.lastActivityDate ?? ''),
+};
+
+const CSV_HEADER = [
+  'Engineer',
+  'Region',
+  'Pass / timer',
+  'Category',
+  'Airport',
+  'Status',
+  'Days remaining',
+  'Last swipe / renewal',
+  'Parks / expires',
+  'Notes',
+];
+
+const TABLE_COLUMNS = 5;
+
+/** Search across the fields the Dispatch Table shows. */
+function matchesTimerSearch(t: TrackerItemWithStatus, q: string): boolean {
+  if (!q) return true;
+  return (
+    t.engineerName.toLowerCase().includes(q) ||
+    t.title.toLowerCase().includes(q) ||
+    t.category.toLowerCase().includes(q) ||
+    (t.airportCode?.toLowerCase().includes(q) ?? false) ||
+    t.notes.toLowerCase().includes(q)
+  );
+}
 type MatrixStatusOption = Extract<
   StatusFilterOption,
   'All' | 'Live' | 'Expiring Soon' | 'Due Today' | 'Overdue'
@@ -98,6 +147,48 @@ function PriorityCard({
   );
 }
 
+function SortHeader({
+  label,
+  sortKey: key,
+  active,
+  dir,
+  onSort,
+}: {
+  label: string;
+  sortKey: SortKey;
+  active: SortKey;
+  dir: SortDir;
+  onSort: (key: SortKey) => void;
+}) {
+  const isActive = active === key;
+  return (
+    <th
+      scope="col"
+      aria-sort={isActive ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'}
+      className="px-4 py-3"
+    >
+      <button
+        type="button"
+        onClick={() => onSort(key)}
+        className={`inline-flex min-h-[32px] items-center gap-1 font-semibold hover:text-ink ${
+          isActive ? 'text-ink' : ''
+        }`}
+      >
+        {label}
+        {isActive ? (
+          dir === 'asc' ? (
+            <ArrowUp className="h-3.5 w-3.5" aria-hidden="true" />
+          ) : (
+            <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+          )
+        ) : (
+          <ArrowUpDown className="h-3.5 w-3.5 opacity-40" aria-hidden="true" />
+        )}
+      </button>
+    </th>
+  );
+}
+
 export function RrcMatrixPage({
   users,
   templates,
@@ -113,6 +204,9 @@ export function RrcMatrixPage({
     quickFilter?.status ?? 'All'
   );
   const [search, setSearch] = useState('');
+  const [sortKey, setSortKey] = useState<SortKey>('expiry');
+  const [sortDir, setSortDir] = useState<SortDir>('asc');
+  const [groupBy, setGroupBy] = useState<GroupBy>('none');
 
   useEffect(() => {
     if (!quickFilter) return;
@@ -122,6 +216,15 @@ export function RrcMatrixPage({
     setStatusFilter(quickFilter.status);
     setSearch('');
   }, [quickFilter]);
+
+  const toggleSort = (key: SortKey) => {
+    if (key === sortKey) {
+      setSortDir((dir) => (dir === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortKey(key);
+      setSortDir('asc');
+    }
+  };
 
   const airportTemplates = useMemo(() => getAirportTemplates(templates), [templates]);
 
@@ -180,22 +283,63 @@ export function RrcMatrixPage({
 
   const filteredTimers = useMemo(() => {
     const q = search.trim().toLowerCase();
+    const compare = SORT_COMPARATORS[sortKey];
+    const direction = sortDir === 'asc' ? 1 : -1;
     return timers
       .filter((t) => {
         if (!matchesCategoryFilter(t.category, categoryFilter)) return false;
         if (airportFilter !== 'All' && t.airportCode?.toUpperCase() !== airportFilter) return false;
         if (!matchesStatusFilter(t, statusFilter)) return false;
-        if (!q) return true;
-        return (
-          t.engineerName.toLowerCase().includes(q) ||
-          t.title.toLowerCase().includes(q) ||
-          t.category.toLowerCase().includes(q) ||
-          (t.airportCode?.toLowerCase().includes(q) ?? false) ||
-          t.notes.toLowerCase().includes(q)
-        );
+        return matchesTimerSearch(t, q);
       })
-      .sort((a, b) => a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate));
-  }, [timers, categoryFilter, airportFilter, statusFilter, search]);
+      .sort(
+        (a, b) =>
+          direction * compare(a, b) ||
+          a.effectiveExpiryDate.localeCompare(b.effectiveExpiryDate) ||
+          a.engineerName.localeCompare(b.engineerName)
+      );
+  }, [timers, categoryFilter, airportFilter, statusFilter, search, sortKey, sortDir]);
+
+  /** Rows bucketed for the Dispatch Table when grouping is on; groups are alphabetical. */
+  const tableGroups = useMemo(() => {
+    if (groupBy === 'none') {
+      return [{ key: 'all', label: '', items: filteredTimers }];
+    }
+    const map = new Map<string, { label: string; items: TrackerItemWithStatus[] }>();
+    for (const t of filteredTimers) {
+      const key =
+        groupBy === 'engineer' ? t.engineerId : (t.airportCode?.toUpperCase() ?? '');
+      const label =
+        groupBy === 'engineer'
+          ? t.engineerName
+          : t.airportCode
+            ? `${t.airportCode.toUpperCase()}${t.airportName ? ` — ${t.airportName}` : ''}`
+            : 'No airport';
+      const bucket = map.get(key) ?? { label, items: [] };
+      bucket.items.push(t);
+      map.set(key, bucket);
+    }
+    return Array.from(map.entries())
+      .map(([key, value]) => ({ key, ...value }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  }, [filteredTimers, groupBy]);
+
+  const handleExportCsv = () => {
+    const regionById = new Map(users.map((u) => [u.id, u.region]));
+    const rows = filteredTimers.map((t) => [
+      t.engineerName,
+      regionById.get(t.engineerId) ?? '',
+      t.title,
+      t.category,
+      t.airportCode ?? '',
+      t.status,
+      t.daysRemaining,
+      t.lastActivityDate ?? '',
+      t.effectiveExpiryDate,
+      t.notes,
+    ]);
+    downloadCsv(`fse-dispatch-${todayIso()}.csv`, toCsv([CSV_HEADER, ...rows]));
+  };
 
   const visibleAirports = useMemo(
     () =>
@@ -227,13 +371,20 @@ export function RrcMatrixPage({
     return map;
   }, [timers, gridCategoryScope, statusFilter]);
 
+  /** Grid rows: FSEs whose name or region matches, or who hold a pass that matches the search. */
   const filteredFsesForGrid = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return users;
-    return users.filter(
-      (u) => u.name.toLowerCase().includes(q) || u.region.toLowerCase().includes(q)
+    const withMatchingPass = new Set(
+      timers.filter((t) => matchesTimerSearch(t, q)).map((t) => t.engineerId)
     );
-  }, [users, search]);
+    return users.filter(
+      (u) =>
+        u.name.toLowerCase().includes(q) ||
+        u.region.toLowerCase().includes(q) ||
+        withMatchingPass.has(u.id)
+    );
+  }, [users, timers, search]);
 
   const priority = useMemo(() => {
     const byDays = (a: TrackerItemWithStatus, b: TrackerItemWithStatus) =>
@@ -263,7 +414,7 @@ export function RrcMatrixPage({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 md:grid-cols-3 print:hidden">
         <PriorityCard
           title="Due today"
           tone="text-danger"
@@ -299,7 +450,11 @@ export function RrcMatrixPage({
               aria-label="Search engineer or pass"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search engineer, airport, notes"
+              placeholder={
+                viewMode === 'grid'
+                  ? 'Search engineer, region or pass'
+                  : 'Search engineer, airport, notes'
+              }
               className={`${CONTROL_CLASS} w-full pl-9`}
             />
           </div>
@@ -320,7 +475,7 @@ export function RrcMatrixPage({
 
           <select
             aria-label="Category Filter"
-            value={viewMode === 'grid' ? gridCategoryScope : categoryFilter}
+            value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value as MatrixCategoryOption)}
             className={CONTROL_CLASS}
           >
@@ -328,16 +483,12 @@ export function RrcMatrixPage({
             <option value="Airport Pass">Airport Passes Only</option>
             <option value="Airside Driving Permit">Airside Driving Permits (3-Year)</option>
             <option value="Airside Van Pass">Airside Van Passes (1-Year)</option>
-            {viewMode === 'table' && (
-              <>
-                <option value="All">All Categories</option>
-                <option value="Security Clearance">Security Clearance</option>
-                <option value="Vehicle">Vehicle &amp; Fleet</option>
-                <option value="Training">Training</option>
-                <option value="Tools & Calibration">Tools &amp; Calibration</option>
-                <option value="Other">Other</option>
-              </>
-            )}
+            <option value="All">All Categories</option>
+            <option value="Security Clearance">Security Clearance</option>
+            <option value="Vehicle">Vehicle &amp; Fleet</option>
+            <option value="Training">Training</option>
+            <option value="Tools & Calibration">Tools &amp; Calibration</option>
+            <option value="Other">Other</option>
           </select>
 
           <select
@@ -353,8 +504,45 @@ export function RrcMatrixPage({
             <option value="Overdue">Parked / Expired Only</option>
           </select>
 
+          {viewMode === 'table' && (
+            <select
+              aria-label="Group by"
+              value={groupBy}
+              onChange={(e) => setGroupBy(e.target.value as GroupBy)}
+              className={`${CONTROL_CLASS} print:hidden`}
+            >
+              <option value="none">No grouping</option>
+              <option value="engineer">Group by engineer</option>
+              <option value="airport">Group by airport</option>
+            </select>
+          )}
+
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={viewMode !== 'table' || filteredTimers.length === 0}
+            title={
+              viewMode === 'table'
+                ? 'Download the rows currently shown as a CSV spreadsheet'
+                : 'Switch to Dispatch Table to export'
+            }
+            className={`${CONTROL_CLASS} inline-flex items-center gap-1.5 font-medium hover:bg-sunken print:hidden`}
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Export CSV
+          </button>
+
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className={`${CONTROL_CLASS} inline-flex items-center gap-1.5 font-medium hover:bg-sunken print:hidden`}
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            Print
+          </button>
+
           <div
-            className="inline-flex overflow-hidden rounded-lg border border-line-strong"
+            className="inline-flex overflow-hidden rounded-lg border border-line-strong print:hidden"
             role="group"
             aria-label="View"
           >
@@ -387,63 +575,83 @@ export function RrcMatrixPage({
             <table className="min-w-full text-left text-sm">
               <thead className="text-xs font-semibold text-muted">
                 <tr>
-                  <th className="px-4 py-3">Engineer</th>
-                  <th className="px-4 py-3">Pass / timer</th>
-                  <th className="px-4 py-3">Status</th>
-                  <th className="px-4 py-3">Last swipe / renewal</th>
-                  <th className="px-4 py-3">Parks / expires</th>
+                  <SortHeader label="Engineer" sortKey="engineer" active={sortKey} dir={sortDir} onSort={toggleSort} />
+                  <SortHeader label="Pass / timer" sortKey="pass" active={sortKey} dir={sortDir} onSort={toggleSort} />
+                  <SortHeader label="Status" sortKey="status" active={sortKey} dir={sortDir} onSort={toggleSort} />
+                  <SortHeader label="Last swipe / renewal" sortKey="last" active={sortKey} dir={sortDir} onSort={toggleSort} />
+                  <SortHeader label="Parks / expires" sortKey="expiry" active={sortKey} dir={sortDir} onSort={toggleSort} />
                 </tr>
               </thead>
               <tbody>
                 {filteredTimers.length === 0 ? (
                   <tr className="border-t border-line">
-                    <td colSpan={5} className="px-4 py-8 text-center text-muted">
+                    <td colSpan={TABLE_COLUMNS} className="px-4 py-8 text-center text-muted">
                       No timers match the current filters.
                     </td>
                   </tr>
                 ) : (
-                  filteredTimers.map((item) => {
-                    const CategoryIcon = getCategoryIcon(item.category);
-                    return (
-                      <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
-                        <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
-                          {item.engineerName}
-                        </td>
-                        <td className="px-4 py-3">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <CategoryIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
-                            <span className="font-medium text-ink">{item.title}</span>
-                            {item.category === 'Airside Driving Permit' && (
-                              <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                                ADP
-                              </span>
-                            )}
-                            {item.category === 'Airside Van Pass' && (
-                              <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
-                                Van
-                              </span>
-                            )}
-                          </div>
-                          {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
-                        </td>
-                        <td className="px-4 py-3 whitespace-nowrap">
-                          <StatusBadge item={item} />
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
-                          {item.lastActivityDate ?? '—'}
-                        </td>
-                        <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
-                          {item.effectiveExpiryDate}
-                        </td>
-                      </tr>
-                    );
-                  })
+                  tableGroups.map((group) => (
+                    <Fragment key={group.key}>
+                      {groupBy !== 'none' && (
+                        <tr className="border-t border-line bg-sunken">
+                          <th
+                            scope="colgroup"
+                            colSpan={TABLE_COLUMNS}
+                            className="px-4 py-2 text-left text-xs font-bold tracking-wide text-ink-2 uppercase"
+                          >
+                            {group.label} · {group.items.length}
+                          </th>
+                        </tr>
+                      )}
+                      {group.items.map((item) => {
+                        const CategoryIcon = getCategoryIcon(item.category);
+                        return (
+                          <tr key={item.id} className="border-t border-line hover:bg-sunken/60">
+                            <td className="px-4 py-3 font-semibold whitespace-nowrap text-ink">
+                              {item.engineerName}
+                            </td>
+                            <td className="px-4 py-3">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <CategoryIcon className="h-4 w-4 shrink-0 text-muted" aria-hidden="true" />
+                                <span className="font-medium text-ink">{item.title}</span>
+                                {item.category === 'Airside Driving Permit' && (
+                                  <span className="tier-green rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                                    ADP
+                                  </span>
+                                )}
+                                {item.category === 'Airside Van Pass' && (
+                                  <span className="tier-yellow rounded px-1.5 py-0.5 text-[10px] font-bold uppercase">
+                                    Van
+                                  </span>
+                                )}
+                              </div>
+                              {item.notes && <div className="line-clamp-1 text-xs text-muted">{item.notes}</div>}
+                            </td>
+                            <td className="px-4 py-3 whitespace-nowrap">
+                              <StatusBadge item={item} />
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink-2">
+                              {item.lastActivityDate ?? '—'}
+                            </td>
+                            <td className="px-4 py-3 font-mono text-[13px] whitespace-nowrap text-ink">
+                              {item.effectiveExpiryDate}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </Fragment>
+                  ))
                 )}
               </tbody>
             </table>
           </div>
         ) : (
           <div data-testid="airport-fse-grid" className="overflow-x-auto px-2 pb-4">
+            {!isAirsideCategory(categoryFilter as TimerCategory) && categoryFilter !== 'Airside All' && (
+              <p className="px-3 pt-2 pb-1 text-xs text-ink-2">
+                The grid shows airside passes only. Switch to the Dispatch Table to filter by other categories.
+              </p>
+            )}
             <table className="min-w-full text-xs">
               <thead className="text-ink">
                 <tr>
