@@ -2,8 +2,8 @@
  * Sticky application header with view tabs, active FSE selector, Manage Users trigger,
  * and clickable urgency summary pills that jump to pre-filtered RRC Matrix views.
  */
-import { useMemo } from 'react';
-import { ClipboardList, Grid3X3, MapPin, ShieldCheck, Users } from 'lucide-react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { ClipboardList, Grid3X3, MapPin, Settings, ShieldCheck, Users } from 'lucide-react';
 import { summarizeTimerBuckets } from '../domain/statusEngine';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
@@ -141,26 +141,10 @@ export function TopBar({
                 </option>
               ))}
             </select>
-            <button
-              type="button"
-              onClick={onOpenAddUser}
-              aria-label="Manage Users"
-              title="Add or delete FSE users"
-              className={GHOST_BUTTON_CLASS}
-            >
-              <Users className="h-4 w-4" aria-hidden="true" />
-              <span>Users</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenLocations}
-              aria-label="Manage Locations"
-              title="Add, archive or remove airports and other locations"
-              className={GHOST_BUTTON_CLASS}
-            >
-              <MapPin className="h-4 w-4" aria-hidden="true" />
-              <span>Locations</span>
-            </button>
+            <SettingsMenu
+              onManageUsers={onOpenAddUser}
+              onManageLocations={onOpenLocations}
+            />
           </div>
         </div>
 
@@ -198,5 +182,79 @@ export function TopBar({
         </div>
       </div>
     </header>
+  );
+}
+
+/** Single header entry point for admin screens, so the top bar stays narrow. */
+function SettingsMenu({
+  onManageUsers,
+  onManageLocations,
+}: {
+  onManageUsers: () => void;
+  onManageLocations: () => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const wrapperRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handlePointer = (e: MouseEvent) => {
+      if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false);
+    };
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('mousedown', handlePointer);
+    document.addEventListener('keydown', handleKey);
+    return () => {
+      document.removeEventListener('mousedown', handlePointer);
+      document.removeEventListener('keydown', handleKey);
+    };
+  }, [open]);
+
+  const choose = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
+
+  return (
+    <div ref={wrapperRef} className="relative">
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        aria-label="Settings"
+        title="Manage users and locations"
+        className={GHOST_BUTTON_CLASS}
+      >
+        <Settings className="h-4 w-4" aria-hidden="true" />
+        <span>Settings</span>
+      </button>
+      {open && (
+        <div
+          role="menu"
+          aria-label="Settings"
+          className="absolute right-0 z-30 mt-1 w-52 overflow-hidden rounded-lg border border-line-strong bg-surface py-1 shadow-lg"
+        >
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => choose(onManageUsers)}
+            className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm text-ink hover:bg-sunken"
+          >
+            <Users className="h-4 w-4" aria-hidden="true" /> Manage Users
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => choose(onManageLocations)}
+            className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm text-ink hover:bg-sunken"
+          >
+            <MapPin className="h-4 w-4" aria-hidden="true" /> Manage Locations
+          </button>
+        </div>
+      )}
+    </div>
   );
 }

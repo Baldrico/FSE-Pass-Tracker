@@ -540,7 +540,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     render(<App dataService={dataService} />);
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
-    await user.click(screen.getByRole('button', { name: /Manage Locations/i }));
+    await user.click(screen.getByRole('button', { name: /^Settings$/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Manage Locations/i }));
     const dialog = await screen.findByRole('dialog', { name: /Locations/i });
     await user.type(within(dialog).getByLabelText(/^Code$/i), 'tst');
     await user.type(within(dialog).getByLabelText(/^Name$/i), 'Test Field');
@@ -560,7 +561,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
     // Add a new FSE user (no Role select)
-    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
+    await user.click(screen.getByRole('button', { name: /^Settings$/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Manage Users/i }));
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).queryByLabelText(/Role/i)).not.toBeInTheDocument();
 
@@ -578,7 +580,8 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(userSelect.value).toBe('fse-alice');
 
     // Delete Alex Taylor via Delete Users tab (no Role filter)
-    await user.click(screen.getByRole('button', { name: /Manage Users/i }));
+    await user.click(screen.getByRole('button', { name: /^Settings$/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Manage Users/i }));
     const manageDialog = await screen.findByRole('dialog');
     await user.click(within(manageDialog).getByRole('button', { name: /Delete Users/i }));
     expect(within(manageDialog).queryByLabelText(/Filter by role/i)).not.toBeInTheDocument();
