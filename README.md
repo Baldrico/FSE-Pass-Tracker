@@ -16,7 +16,7 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 - **Pass Templates:** Settings → Manage Templates. Add compliance templates (not airside), edit names, descriptions and default interval/warning days, and archive or restore templates. Changes apply to new passes only.
 - **Locations:** Add, archive, restore or remove airports and other sites from **Settings → Manage Locations**. Airside passes can only be placed at active Airport locations. A location that still has passes or permits can be archived but not removed.
 - **FSE User Management:** Add or delete FSE profiles via **Settings → Manage Users**. Deleting an FSE archives their active timers while preserving Activity Log history.
-- **Immutable Activity Log:** Records every creation, visit, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes.
+- **Immutable Activity Log:** Records every creation, visit, renewal, edit, and archive with `activityDate`, `loggedTimestamp` (highlighting backdated entries), `loggedByName`, expiry transitions, and notes. Location and template changes are recorded there too. Times and day headings are shown in London time.
 
 ---
 
@@ -48,7 +48,9 @@ A mobile- and desktop-friendly Proof-of-Concept web application for Field Servic
 ## Architecture & SharePoint Readiness
 
 - **Frontend:** React 19, TypeScript, Vite, Tailwind CSS v4, Lucide icons.
-- **Backend:** Express 4 REST API backed by a local JSON store (`server/data/store.json`) with automatic legacy migration on load.
+- **Backend:** Express 4 REST API backed by a local JSON store (`server/data/store.json`) with automatic legacy migration on load. The store file is written owner-only (`0600`).
+- **Attribution & access:** every change must send `x-actor-id` and `x-actor-name` headers, so the Activity Log never guesses who acted. The API is same-origin only (no cross-origin access). Responses carry `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` headers. There is no login yet; access control waits for the SharePoint identity work.
+- **Free-text limits:** names, titles, notes and descriptions are length-capped on the server.
 - **SharePoint-Ready Data Boundary:** Zero direct `fetch()` calls in React components — every read/write flows through `IDataService` (`src/services/DataService.ts`) using flat scalar SharePoint-compatible columns and shared pure UTC date math (`src/domain/statusEngine.ts`). See [`docs/SHAREPOINT-PORTING-MAP.md`](docs/SHAREPOINT-PORTING-MAP.md).
 
 ---
@@ -69,10 +71,10 @@ npm run dev
 | Command | Description |
 |---|---|
 | `npm run dev` | Run Vite dev server (`:5173`) + Express API (`:3001`) concurrently |
-| `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, Express API, React UI smoke tests) |
+| `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, locations, templates, hardening, CSV export, Express API, React UI smoke tests) |
 | `npm run build` | TypeScript strict check (`tsc --noEmit`) + Vite production build (`dist/`) |
 | `npm start` | Start production Express server serving both `/api/*` and built `dist/` on `:3001` |
-| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (20 FSEs, 16 UK airports) |
+| `npm run seed:reset` | Reset the store to fresh demo data (20 FSEs, 16 UK airports). Writes to `DATA_PATH` if set, otherwise `server/data/store.json` |
 
 ---
 
