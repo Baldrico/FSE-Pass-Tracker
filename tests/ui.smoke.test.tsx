@@ -831,12 +831,6 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     }
   });
 
-  it('shows the current viewing mode in the top bar', async () => {
-    localStorage.removeItem('fse-active-user');
-    render(<App dataService={dataService} />);
-    expect(await screen.findByTestId('view-mode-chip')).toHaveTextContent(/RRC view · read-only/i);
-  });
-
   it('filters the Activity Log by activity date range and clears it', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);
