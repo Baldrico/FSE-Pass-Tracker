@@ -70,7 +70,7 @@ npm run dev
 | `npm test` | Run Vitest suite (`statusEngine`, `JsonStore`, Express API, React UI smoke tests) |
 | `npm run build` | TypeScript strict check (`tsc --noEmit`) + Vite production build (`dist/`) |
 | `npm start` | Start production Express server serving both `/api/*` and built `dist/` on `:3001` |
-| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (30 FSEs, 16 UK airports) |
+| `npm run seed:reset` | Reset `server/data/store.json` to fresh relative demo data (20 FSEs, 16 UK airports) |
 
 ---
 
