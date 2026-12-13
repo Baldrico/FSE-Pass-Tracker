@@ -3,7 +3,7 @@
  * and clickable urgency summary pills that jump to pre-filtered RRC Matrix views.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ClipboardList, Grid3X3, MapPin, Settings, ShieldCheck, Users } from 'lucide-react';
+import { ClipboardList, FileText, Grid3X3, MapPin, Settings, ShieldCheck, Users } from 'lucide-react';
 import { summarizeTimerBuckets } from '../domain/statusEngine';
 import type { TrackerItemWithStatus, UserProfile } from '../types/tracker';
 
@@ -18,6 +18,7 @@ interface TopBarProps {
   onUserChange: (userId: string) => void;
   onOpenAddUser: () => void;
   onOpenLocations: () => void;
+  onOpenTemplates: () => void;
   onSummaryPillClick: (status: SummaryPillStatus) => void;
   onResetSession: () => void;
   allTimers: TrackerItemWithStatus[];
@@ -40,6 +41,7 @@ export function TopBar({
   onUserChange,
   onOpenAddUser,
   onOpenLocations,
+  onOpenTemplates,
   onSummaryPillClick,
   onResetSession,
   allTimers,
@@ -116,6 +118,7 @@ export function TopBar({
             <SettingsMenu
               onManageUsers={onOpenAddUser}
               onManageLocations={onOpenLocations}
+              onManageTemplates={onOpenTemplates}
             />
           </div>
         </div>
@@ -161,9 +164,11 @@ export function TopBar({
 function SettingsMenu({
   onManageUsers,
   onManageLocations,
+  onManageTemplates,
 }: {
   onManageUsers: () => void;
   onManageLocations: () => void;
+  onManageTemplates: () => void;
 }) {
   const [open, setOpen] = useState(false);
   const wrapperRef = useRef<HTMLDivElement>(null);
@@ -224,6 +229,14 @@ function SettingsMenu({
             className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm text-ink hover:bg-sunken"
           >
             <MapPin className="h-4 w-4" aria-hidden="true" /> Manage Locations
+          </button>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => choose(onManageTemplates)}
+            className="flex min-h-[44px] w-full items-center gap-2 px-3 text-left text-sm text-ink hover:bg-sunken"
+          >
+            <FileText className="h-4 w-4" aria-hidden="true" /> Manage Templates
           </button>
         </div>
       )}

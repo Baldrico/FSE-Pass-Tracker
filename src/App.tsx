@@ -4,6 +4,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ManageLocationsModal } from './components/ManageLocationsModal';
+import { ManageTemplatesModal } from './components/ManageTemplatesModal';
 import { ManageUsersModal } from './components/ManageUsersModal';
 import { RenewModal } from './components/RenewModal';
 import { TimerFormModal } from './components/TimerFormModal';
@@ -19,6 +20,7 @@ import type {
   ActivityLogEntry,
   ActorContext,
   CreateLocationInput,
+  CreateTemplateInput,
   CreateTimerInput,
   CreateUserInput,
   LogVisitInput,
@@ -27,6 +29,7 @@ import type {
   TimerTemplate,
   TrackerItemWithStatus,
   UpdateLocationInput,
+  UpdateTemplateInput,
   UpdateTimerInput,
   UserProfile,
 } from './types/tracker';
@@ -99,6 +102,8 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [formModal, setFormModal] = useState<FormModalState | null>(null);
   const [addUserModalOpen, setAddUserModalOpen] = useState(false);
   const [locationsModalOpen, setLocationsModalOpen] = useState(false);
+  const [templatesModalOpen, setTemplatesModalOpen] = useState(false);
+  const [allTemplates, setAllTemplates] = useState<TimerTemplate[]>([]);
   const [matrixQuickFilter, setMatrixQuickFilter] = useState<MatrixQuickFilter | null>(null);
 
   const handleSummaryPillClick = useCallback((status: SummaryPillStatus) => {
@@ -158,6 +163,16 @@ export function App({ dataService = apiDataService }: AppProps) {
     setAuditLog(log);
     setLocations(locs);
     return sorted;
+  }, [dataService]);
+
+  /** Refreshes active templates (picker) and the full list including archived (admin screen). */
+  const refreshTemplates = useCallback(async () => {
+    const [active, everything] = await Promise.all([
+      dataService.getTemplates(),
+      dataService.getTemplates(true),
+    ]);
+    setTemplates(active);
+    setAllTemplates(everything);
   }, [dataService]);
 
   /** Refreshes the managed location list (used after the Locations admin changes it). */
@@ -396,6 +411,22 @@ export function App({ dataService = apiDataService }: AppProps) {
     showToast(input.isArchived === undefined ? `Updated ${target.code}` : `${input.isArchived ? 'Archived' : 'Restored'} ${target.code}`);
   };
 
+  const handleCreateTemplate = async (input: CreateTemplateInput) => {
+    const created = await dataService.createTemplate(input, actor ?? { id: 'system', name: 'System' });
+    await refreshTemplates();
+    showToast(`Added template ${created.name}`);
+  };
+
+  const handleUpdateTemplate = async (target: TimerTemplate, input: UpdateTemplateInput) => {
+    await dataService.updateTemplate(target.id, input, actor ?? { id: 'system', name: 'System' });
+    await refreshTemplates();
+    showToast(
+      input.isArchived === undefined
+        ? `Saved ${target.name}`
+        : `${input.isArchived ? 'Archived' : 'Restored'} ${target.name}`
+    );
+  };
+
   const handleDeleteLocation = async (target: SiteLocationSummary) => {
     await dataService.deleteLocation(target.id, actor ?? { id: 'system', name: 'System' });
     await refreshLocations();
@@ -451,6 +482,10 @@ export function App({ dataService = apiDataService }: AppProps) {
         onUserChange={handleSelectActiveUser}
         onOpenAddUser={() => setAddUserModalOpen(true)}
         onOpenLocations={() => setLocationsModalOpen(true)}
+        onOpenTemplates={() => {
+          void refreshTemplates();
+          setTemplatesModalOpen(true);
+        }}
         onSummaryPillClick={handleSummaryPillClick}
         onResetSession={handleResetSession}
         allTimers={timers}
@@ -579,6 +614,15 @@ export function App({ dataService = apiDataService }: AppProps) {
           onClose={() => setAddUserModalOpen(false)}
           onCreate={handleCreateUser}
           onDelete={handleDeleteUser}
+        />
+      )}
+
+      {templatesModalOpen && (
+        <ManageTemplatesModal
+          templates={allTemplates}
+          onClose={() => setTemplatesModalOpen(false)}
+          onCreate={handleCreateTemplate}
+          onUpdate={handleUpdateTemplate}
         />
       )}
 

@@ -35,6 +35,9 @@ import {
   type SiteLocationSummary,
   type TimerCategory,
   type TimerFilter,
+  type CreateTemplateInput,
+  type TemplateLogEntry,
+  type UpdateTemplateInput,
   type TimerTemplate,
   type TrackerItem,
   type TrackerItemWithStatus,
@@ -162,8 +165,18 @@ export class JsonStore {
           email: u.email,
         }));
 
-      // Migration 2: Keep built-in templates synced with current defaults without touching live timers.
-      parsed.templates = buildDefaultTemplates();
+      // Migration 2: Templates are now editable in the app, so keep the stored copy. Add any built-in
+      // template missing from the store, and drop built-in ones retired from code. Admin-added templates
+      // (isCustom) are always kept.
+      const defaults = buildDefaultTemplates();
+      const defaultIds = new Set(defaults.map((d) => d.id));
+      const kept = (parsed.templates ?? []).filter((t) => t.isCustom || defaultIds.has(t.id));
+      const keptIds = new Set(kept.map((t) => t.id));
+      for (const d of defaults) {
+        if (!keptIds.has(d.id)) kept.push(d);
+      }
+      parsed.templates = kept;
+      parsed.templateLog = parsed.templateLog ?? [];
 
       // Migration 3: Introduce the managed location list. Seed it from the built-in airports, plus any
       // codes already used by timers so no existing pass is left pointing at an unknown location.
@@ -506,8 +519,147 @@ export class JsonStore {
     return { ok: true, archivedTimers };
   }
 
-  getTemplates(): TimerTemplate[] {
-    return [...this.data.templates];
+  getTemplates(options: { includeArchived?: boolean } = {}): TimerTemplate[] {
+    return this.data.templates.filter((t) => options.includeArchived || !t.isArchived);
+  }
+
+  getTemplateLog(): TemplateLogEntry[] {
+    return [...this.data.templateLog];
+  }
+
+  private appendTemplateLog(
+    action: TemplateLogEntry['action'],
+    template: TimerTemplate,
+    actor: ActorContext,
+    notes: string
+  ): void {
+    this.data.templateLog.unshift({
+      id: `tpl-log-${crypto.randomUUID()}`,
+      action,
+      templateId: template.id,
+      templateName: template.name,
+      notes,
+      actorName: actor.name,
+      timestamp: this.nowIso(),
+    });
+  }
+
+  /** Shared checks for template name, interval and warning values. */
+  private validateTemplateValues(values: {
+    name: string;
+    defaultIntervalDays: unknown;
+    defaultWarningDays: unknown;
+  }): void {
+    if (!values.name) {
+      throw new DomainValidationError('Template name is required.');
+    }
+    const { defaultIntervalDays, defaultWarningDays } = values;
+    if (
+      typeof defaultIntervalDays !== 'number' ||
+      !Number.isInteger(defaultIntervalDays) ||
+      defaultIntervalDays <= 0 ||
+      defaultIntervalDays > MAX_INTERVAL_DAYS
+    ) {
+      throw new DomainValidationError(
+        `Default interval must be a whole number between 1 and ${MAX_INTERVAL_DAYS} days.`
+      );
+    }
+    assertValidWarningDays(defaultWarningDays);
+    if ((defaultWarningDays as number) >= defaultIntervalDays) {
+      throw new DomainValidationError('Warning days must be less than the default interval.');
+    }
+  }
+
+  createTemplate(input: CreateTemplateInput, actor: ActorContext): TimerTemplate {
+    const name = typeof input.name === 'string' ? input.name.trim() : '';
+    const description = typeof input.description === 'string' ? input.description.trim() : '';
+    this.validateTemplateValues({
+      name,
+      defaultIntervalDays: input.defaultIntervalDays,
+      defaultWarningDays: input.defaultWarningDays,
+    });
+    assertValidCategory(input.category);
+    if (input.category === 'Airport Pass' || isAirsideCategory(input.category)) {
+      throw new DomainValidationError(
+        'Airside passes and permits are set up per airport under Locations, not as templates.'
+      );
+    }
+    assertValidMode(input.mode);
+
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'template';
+    let id = `tpl-custom-${slug}`;
+    let suffix = 2;
+    while (this.data.templates.some((t) => t.id === id)) {
+      id = `tpl-custom-${slug}-${suffix++}`;
+    }
+
+    const template: TimerTemplate = {
+      id,
+      name,
+      category: input.category,
+      airportCode: null,
+      airportName: null,
+      mode: input.mode,
+      defaultIntervalDays: input.defaultIntervalDays,
+      defaultWarningDays: input.defaultWarningDays,
+      description,
+      isArchived: false,
+      isCustom: true,
+    };
+    this.data.templates.push(template);
+    this.appendTemplateLog('Created', template, actor, `Added ${name} (${input.category}, ${input.mode}).`);
+    this.persist(this.data);
+    return template;
+  }
+
+  updateTemplate(id: string, input: UpdateTemplateInput, actor: ActorContext): TimerTemplate {
+    const template = this.data.templates.find((t) => t.id === id);
+    if (!template) {
+      throw new NotFoundError(`Template not found: "${id}".`);
+    }
+
+    const nextName = input.name !== undefined ? String(input.name).trim() : template.name;
+    const nextDescription =
+      input.description !== undefined ? String(input.description).trim() : template.description;
+    const nextInterval = input.defaultIntervalDays ?? template.defaultIntervalDays;
+    const nextWarning = input.defaultWarningDays ?? template.defaultWarningDays;
+    const nextArchived = input.isArchived ?? Boolean(template.isArchived);
+
+    this.validateTemplateValues({
+      name: nextName,
+      defaultIntervalDays: nextInterval,
+      defaultWarningDays: nextWarning,
+    });
+
+    const changes: string[] = [];
+    if (nextName !== template.name) changes.push(`name to ${nextName}`);
+    if (nextDescription !== template.description) changes.push('description');
+    if (nextInterval !== template.defaultIntervalDays) {
+      changes.push(`interval to ${nextInterval}d (was ${template.defaultIntervalDays}d)`);
+    }
+    if (nextWarning !== template.defaultWarningDays) {
+      changes.push(`warning to ${nextWarning}d (was ${template.defaultWarningDays}d)`);
+    }
+
+    template.name = nextName;
+    template.description = nextDescription;
+    template.defaultIntervalDays = nextInterval;
+    template.defaultWarningDays = nextWarning;
+
+    if (nextArchived !== Boolean(template.isArchived)) {
+      template.isArchived = nextArchived;
+      this.appendTemplateLog(
+        nextArchived ? 'Archived' : 'Restored',
+        template,
+        actor,
+        nextArchived ? 'Hidden from the add-pass picker.' : 'Shown in the add-pass picker again.'
+      );
+    }
+    if (changes.length > 0) {
+      this.appendTemplateLog('Updated', template, actor, `Changed ${changes.join(', ')}. Existing passes are not changed.`);
+    }
+    this.persist(this.data);
+    return template;
   }
 
   getTimers(filters: TimerFilter = {}): TrackerItemWithStatus[] {

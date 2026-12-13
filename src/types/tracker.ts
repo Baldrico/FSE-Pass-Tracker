@@ -76,6 +76,37 @@ export interface TimerTemplate {
   defaultIntervalDays: number;
   defaultWarningDays: number;
   description: string;
+  /** Archived templates are hidden from the add-pass picker but kept for reference. */
+  isArchived?: boolean;
+  /** True for templates added by an admin (built-in templates come from code). */
+  isCustom?: boolean;
+}
+
+export interface CreateTemplateInput {
+  name: string;
+  category: TimerCategory;
+  mode: TimerMode;
+  defaultIntervalDays: number;
+  defaultWarningDays: number;
+  description?: string;
+}
+
+export interface UpdateTemplateInput {
+  name?: string;
+  description?: string;
+  defaultIntervalDays?: number;
+  defaultWarningDays?: number;
+  isArchived?: boolean;
+}
+
+export interface TemplateLogEntry {
+  id: string;
+  action: 'Created' | 'Updated' | 'Archived' | 'Restored';
+  templateId: string;
+  templateName: string;
+  notes: string;
+  actorName: string;
+  timestamp: string;
 }
 
 export interface TrackerItem {

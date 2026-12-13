@@ -72,8 +72,16 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(store.deleteUser(req.params.id, extractActor(req, store)));
   });
 
-  app.get('/api/templates', (_req: Request, res: Response) => {
-    res.json(store.getTemplates());
+  app.get('/api/templates', (req: Request, res: Response) => {
+    res.json(store.getTemplates({ includeArchived: req.query.includeArchived === 'true' }));
+  });
+
+  app.post('/api/templates', (req: Request, res: Response) => {
+    res.status(201).json(store.createTemplate(req.body, extractActor(req, store)));
+  });
+
+  app.patch('/api/templates/:id', (req: Request, res: Response) => {
+    res.json(store.updateTemplate(req.params.id, req.body, extractActor(req, store)));
   });
 
   app.get('/api/locations', (req: Request, res: Response) => {

@@ -8,6 +8,7 @@ import type {
   AuditFilter,
   CreateTimerInput,
   CreateLocationInput,
+  CreateTemplateInput,
   CreateUserInput,
   LogVisitInput,
   RenewTimerInput,
@@ -17,6 +18,7 @@ import type {
   SiteLocationSummary,
   TimerTemplate,
   UpdateLocationInput,
+  UpdateTemplateInput,
   TrackerItemWithStatus,
   UpdateTimerInput,
   UserProfile,
@@ -36,7 +38,9 @@ export interface IDataService {
   getUsers(): Promise<UserProfile[]>;
   createUser(input: CreateUserInput): Promise<UserProfile>;
   deleteUser(id: string, actor: ActorContext): Promise<{ ok: boolean; archivedTimers: number }>;
-  getTemplates(): Promise<TimerTemplate[]>;
+  getTemplates(includeArchived?: boolean): Promise<TimerTemplate[]>;
+  createTemplate(input: CreateTemplateInput, actor: ActorContext): Promise<TimerTemplate>;
+  updateTemplate(id: string, input: UpdateTemplateInput, actor: ActorContext): Promise<TimerTemplate>;
   getLocations(includeArchived?: boolean): Promise<SiteLocationSummary[]>;
   createLocation(input: CreateLocationInput, actor: ActorContext): Promise<SiteLocation>;
   updateLocation(id: string, input: UpdateLocationInput, actor: ActorContext): Promise<SiteLocation>;
@@ -136,8 +140,20 @@ export class ApiDataService implements IDataService {
     );
   }
 
-  getTemplates(): Promise<TimerTemplate[]> {
-    return this.request<TimerTemplate[]>('/templates');
+  getTemplates(includeArchived = false): Promise<TimerTemplate[]> {
+    return this.request<TimerTemplate[]>(`/templates${includeArchived ? '?includeArchived=true' : ''}`);
+  }
+
+  createTemplate(input: CreateTemplateInput, actor: ActorContext): Promise<TimerTemplate> {
+    return this.request<TimerTemplate>('/templates', { method: 'POST', body: JSON.stringify(input) }, actor);
+  }
+
+  updateTemplate(id: string, input: UpdateTemplateInput, actor: ActorContext): Promise<TimerTemplate> {
+    return this.request<TimerTemplate>(
+      `/templates/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(input) },
+      actor
+    );
   }
 
   getLocations(includeArchived = false): Promise<SiteLocationSummary[]> {

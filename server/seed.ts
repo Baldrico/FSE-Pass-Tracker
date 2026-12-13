@@ -7,6 +7,7 @@ import type {
   ActivityLogEntry,
   LocationLogEntry,
   SiteLocation,
+  TemplateLogEntry,
   TimerTemplate,
   TrackerItem,
   UserProfile,
@@ -19,6 +20,7 @@ export interface StoreData {
   auditLog: ActivityLogEntry[];
   locations: SiteLocation[];
   locationLog: LocationLogEntry[];
+  templateLog: TemplateLogEntry[];
 }
 
 const AIRPORTS: Array<{
@@ -758,7 +760,7 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   // Sort auditLog newest first
   auditLog.sort((a, b) => b.loggedTimestamp.localeCompare(a.loggedTimestamp));
 
-  return { users, templates, items, auditLog, locations, locationLog: [] };
+  return { users, templates, items, auditLog, locations, locationLog: [], templateLog: [] };
 }
 
 // CLI execution: `tsx server/seed.ts --reset`

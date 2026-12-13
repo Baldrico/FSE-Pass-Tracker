@@ -17,6 +17,7 @@ import type {
   ActorContext,
   AuditFilter,
   CreateLocationInput,
+  CreateTemplateInput,
   CreateTimerInput,
   CreateUserInput,
   LogVisitInput,
@@ -25,6 +26,7 @@ import type {
   TrackerItem,
   UndoVisitInput,
   UpdateLocationInput,
+  UpdateTemplateInput,
   UpdateTimerInput,
   UserProfile,
 } from '../src/types/tracker';
@@ -60,7 +62,30 @@ function createInMemoryDataService(): IDataService {
       }
       return { ok: true, archivedTimers };
     },
-    getTemplates: async () => [...data.templates],
+    getTemplates: async (includeArchived = false) =>
+      data.templates.filter((t) => includeArchived || !t.isArchived),
+    createTemplate: async (input: CreateTemplateInput) => {
+      const tpl = {
+        id: `tpl-custom-${input.name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name: input.name.trim(),
+        category: input.category,
+        airportCode: null,
+        airportName: null,
+        mode: input.mode,
+        defaultIntervalDays: input.defaultIntervalDays,
+        defaultWarningDays: input.defaultWarningDays,
+        description: input.description ?? '',
+        isArchived: false,
+        isCustom: true,
+      };
+      data.templates.push(tpl);
+      return tpl;
+    },
+    updateTemplate: async (id: string, input: UpdateTemplateInput) => {
+      const tpl = data.templates.find((t) => t.id === id)!;
+      Object.assign(tpl, input);
+      return tpl;
+    },
     getLocations: async (includeArchived = false) =>
       data.locations
         .filter((l) => includeArchived || !l.isArchived)
@@ -533,6 +558,27 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const aliceRow = within(grid).getByText('Alice Carter').closest('tr')!;
     expect(within(aliceRow).queryAllByRole('button')).toHaveLength(0);
     expect(within(aliceRow).getByText(/20d/i)).toBeInTheDocument();
+  });
+
+  it('adds and archives a pass template from the Manage Templates screen', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /^Settings$/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Manage Templates/i }));
+    const dialog = await screen.findByRole('dialog', { name: /Pass Templates/i });
+    await user.type(within(dialog).getByLabelText(/^Name$/i), 'Fire Marshal Training');
+    await user.clear(within(dialog).getByLabelText(/Interval \(days\)/i));
+    await user.type(within(dialog).getByLabelText(/Interval \(days\)/i), '365');
+    await user.clear(within(dialog).getByLabelText(/Warning \(days\)/i));
+    await user.type(within(dialog).getByLabelText(/Warning \(days\)/i), '30');
+    await user.click(within(dialog).getByRole('button', { name: /^Add$/i }));
+
+    const row = (await within(dialog).findByText('Fire Marshal Training')).closest('tr')!;
+    expect(within(row).getByText('Active')).toBeInTheDocument();
+    await user.click(within(row).getByRole('button', { name: /Archive/i }));
+    expect(within(row).getByText('Archived')).toBeInTheDocument();
   });
 
   it('adds a location from the Locations modal and blocks removing one that has passes', async () => {
