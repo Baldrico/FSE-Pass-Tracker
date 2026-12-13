@@ -1,5 +1,5 @@
 /**
- * Read-only RRC Dispatch dashboard: priority triage lists ("Due today", "Next 5 days",
+ * Read-only RRC Matrix dashboard: priority triage lists ("Due today", "Next 5 days",
  * "Parked / expired") plus filterable Dispatch Table and Airport x FSE coverage Grid.
  */
 import { Fragment, useEffect, useMemo, useState } from 'react';
@@ -454,7 +454,7 @@ export function RrcMatrixPage({
     <section className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <h2 className="text-3xl font-bold tracking-tight text-ink">RRC Dispatch</h2>
+          <h2 className="text-3xl font-bold tracking-tight text-ink">RRC Matrix</h2>
           <p className="mt-1 text-[15px] text-muted">
             Airside pass cover across {users.length} FSEs and {airportOptions.length} UK airports
           </p>

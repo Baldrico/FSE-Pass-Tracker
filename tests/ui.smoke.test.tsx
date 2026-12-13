@@ -484,7 +484,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     render(<App dataService={dataService} />);
 
     // Lands straight on RRC Matrix with no blocking picker modal
-    expect(await screen.findByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /RRC Matrix/i })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
     const userSelect = screen.getByLabelText(/Active User/i) as HTMLSelectElement;
     expect(userSelect.value).toBe('');
@@ -498,7 +498,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await waitFor(() => {
       expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
     });
-    expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /RRC Matrix/i })).toBeInTheDocument();
     expect(userSelect.value).toBe('');
 
     // Clicking FSE Timers again and picking Bob Singh switches to FSE Timers and persists
@@ -720,7 +720,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     // Click "Due Today" pill -> opens RRC Matrix Dispatch Table filtered to Due Today & All Categories
     await user.click(screen.getByRole('button', { name: /Due Today:/i }));
-    expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /RRC Matrix/i })).toBeInTheDocument();
     expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Due Today');
     expect((screen.getByLabelText(/Category Filter/i) as HTMLSelectElement).value).toBe('All');
 
@@ -736,7 +736,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     // Click top-left brand title/icon -> resets app fresh to read-only RRC Matrix with no blocking picker
     await user.click(screen.getByRole('button', { name: /FSE Pass Tracker/i }));
     expect(localStorage.getItem('fse-active-user')).toBeNull();
-    expect(screen.getByRole('heading', { name: /RRC Dispatch/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: /RRC Matrix/i })).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: /Who are you\?/i })).not.toBeInTheDocument();
     expect((screen.getByLabelText(/Active User/i) as HTMLSelectElement).value).toBe('');
   });
@@ -855,7 +855,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     try {
       render(<App dataService={dataService} />);
-      await screen.findByRole('heading', { name: /RRC Dispatch/i });
+      await screen.findByRole('heading', { name: /RRC Matrix/i });
       await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
 
       const engineerHeader = screen.getByRole('button', { name: /^Engineer/i }).closest('th')!;
