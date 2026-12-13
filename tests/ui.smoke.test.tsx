@@ -244,7 +244,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(optionValues).toContain('');
     expect(optionValues.some((v) => v.startsWith('rrc-'))).toBe(false);
     const aliceOption = Array.from(userSelect.options).find((o) => o.value === 'fse-alice');
-    expect(aliceOption?.textContent).toBe('Alice Carter (South East)');
+    expect(aliceOption?.textContent).toBe('Alice Carter (South)');
 
     const green = document.querySelector('[data-urgency="green"]');
     const yellow = document.querySelector('[data-urgency="yellow"]');
@@ -306,7 +306,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     render(<App dataService={dataService} />);
 
     const manHeading = await screen.findByRole('heading', {
-      name: /Manchester \(MAN\) Airside Pass/i,
+      name: /Cardiff \(CWL\) Airside Pass/i,
     });
     const manCard = manHeading.closest('article')!;
     expect(within(manCard).getByText(/PARKED · 8d ago/)).toBeInTheDocument();
@@ -329,7 +329,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     await waitFor(() => {
       const updatedMan = screen
-        .getByRole('heading', { name: /Manchester \(MAN\) Airside Pass/i })
+        .getByRole('heading', { name: /Cardiff \(CWL\) Airside Pass/i })
         .closest('article')!;
       expect(within(updatedMan).getByText(/Active · 60d left/i)).toBeInTheDocument();
     });
@@ -603,14 +603,15 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'LHR');
 
     // Both ADP and Van Pass appear in Dispatch Table under default All Airside Passes
-    expect(screen.getByText(/Heathrow \(LHR\) Airside Driving Permit/i)).toBeInTheDocument();
-    expect(screen.getByText(/Heathrow \(LHR\) Airside Van Pass/i)).toBeInTheDocument();
+    // Other South FSEs also hold Heathrow van permits now, so check for presence rather than uniqueness
+    expect(screen.getAllByText(/Heathrow \(LHR\) Airside Driving Permit/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Heathrow \(LHR\) Airside Van Pass/i).length).toBeGreaterThan(0);
 
     // Switch to Airport x FSE Grid and verify stacked Pass / ADP / Van tags for Alice at LHR
     await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
     const grid = screen.getByTestId('airport-fse-grid');
-    expect(within(grid).getByText('ADP')).toBeInTheDocument();
-    expect(within(grid).getByText('Van')).toBeInTheDocument();
+    expect(within(grid).getAllByText('ADP').length).toBeGreaterThan(0);
+    expect(within(grid).getAllByText('Van').length).toBeGreaterThan(0);
 
     // Category filter works in Grid view to isolate Airside Driving Permits
     await user.selectOptions(screen.getByLabelText(/Category Filter/i), 'Airside Driving Permit');
@@ -632,7 +633,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     // Click "Parked / Expired" pill -> switches filter to Overdue
     await user.click(screen.getByRole('button', { name: /Parked \/ Expired:/i }));
     expect((screen.getByLabelText(/Status Filter/i) as HTMLSelectElement).value).toBe('Overdue');
-    expect(screen.getAllByText(/Manchester \(MAN\) Airside Pass/i).length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/Cardiff \(CWL\) Airside Pass/i).length).toBeGreaterThan(0);
 
     // Click "Expiring Soon" pill -> switches filter to Expiring Soon
     await user.click(screen.getByRole('button', { name: /Expiring Soon:/i }));

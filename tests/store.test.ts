@@ -23,13 +23,13 @@ describe('JsonStore & dynamic seed', () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   });
 
-  it('auto-seeds when store.json does not exist with 30 FSEs, 39 templates (16 UK airports), and all 6 urgency tiers', () => {
+  it('auto-seeds when store.json does not exist with 20 FSEs, 39 templates (16 UK airports), and all 6 urgency tiers', () => {
     expect(fs.existsSync(storePath)).toBe(false);
     const store = new JsonStore(storePath, fixedNow);
 
     expect(fs.existsSync(storePath)).toBe(true);
     const users = store.getUsers();
-    expect(users).toHaveLength(30);
+    expect(users).toHaveLength(20);
     expect(users.every((u) => u.id.startsWith('fse-'))).toBe(true);
     expect('role' in users[0]).toBe(false);
 

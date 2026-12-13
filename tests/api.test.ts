@@ -47,16 +47,16 @@ describe('Express REST API', () => {
     expect(passes.length).toBeGreaterThan(50);
     expect(passes.every((p) => p.category === 'Airport Pass')).toBe(true);
 
-    // Create new airport pass for Alice at CWL (she doesn't hold CWL in seed)
+    // Create new airport pass for Alice at NWI (she doesn't hold NWI in seed)
     const createRes = await request(app)
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .send({
-        title: 'Cardiff (CWL) Airside Pass',
+        title: 'Norwich (NWI) Airside Pass',
         category: 'Airport Pass',
-        airportCode: 'CWL',
-        airportName: 'Cardiff',
+        airportCode: 'NWI',
+        airportName: 'Norwich',
         engineerId: 'fse-alice',
         mode: 'Inactivity',
         intervalDays: 60,
@@ -64,7 +64,7 @@ describe('Express REST API', () => {
         lastActivityDate: '2026-12-07',
       });
     expect(createRes.status).toBe(201);
-    expect(createRes.body.airportCode).toBe('CWL');
+    expect(createRes.body.airportCode).toBe('NWI');
 
     // Duplicate airport pass rejected with 400
     const dupRes = await request(app)
@@ -72,10 +72,10 @@ describe('Express REST API', () => {
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .send({
-        title: 'Cardiff (CWL) Duplicate',
+        title: 'Norwich (NWI) Duplicate',
         category: 'Airport Pass',
-        airportCode: 'CWL',
-        airportName: 'Cardiff',
+        airportCode: 'NWI',
+        airportName: 'Norwich',
         engineerId: 'fse-alice',
         mode: 'Inactivity',
         intervalDays: 60,
@@ -83,18 +83,18 @@ describe('Express REST API', () => {
         lastActivityDate: '2026-12-07',
       });
     expect(dupRes.status).toBe(400);
-    expect(dupRes.body.error).toMatch(/already holds an active CWL/i);
+    expect(dupRes.body.error).toMatch(/already holds an active NWI/i);
 
-    // Same engineer CAN hold a 3-year Airside Driving Permit and 1-year Airside Van Pass at CWL
+    // Same engineer CAN hold a 3-year Airside Driving Permit and 1-year Airside Van Pass at NWI
     const adpRes = await request(app)
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .send({
-        title: 'Cardiff (CWL) Airside Driving Permit',
+        title: 'Norwich (NWI) Airside Driving Permit',
         category: 'Airside Driving Permit',
-        airportCode: 'CWL',
-        airportName: 'Cardiff',
+        airportCode: 'NWI',
+        airportName: 'Norwich',
         engineerId: 'fse-alice',
         mode: 'FixedExpiry',
         intervalDays: 1095,
@@ -109,10 +109,10 @@ describe('Express REST API', () => {
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .send({
-        title: 'Cardiff (CWL) Airside Van Pass',
+        title: 'Norwich (NWI) Airside Van Pass',
         category: 'Airside Van Pass',
-        airportCode: 'CWL',
-        airportName: 'Cardiff',
+        airportCode: 'NWI',
+        airportName: 'Norwich',
         engineerId: 'fse-alice',
         mode: 'FixedExpiry',
         intervalDays: 365,
@@ -122,16 +122,16 @@ describe('Express REST API', () => {
     expect(vanRes.status).toBe(201);
     expect(vanRes.body.category).toBe('Airside Van Pass');
 
-    // Duplicate Airside Driving Permit at CWL is rejected
+    // Duplicate Airside Driving Permit at NWI is rejected
     const dupAdpRes = await request(app)
       .post('/api/timers')
       .set('x-actor-id', 'fse-alice')
       .set('x-actor-name', 'Alice Carter')
       .send({
-        title: 'Cardiff (CWL) Duplicate ADP',
+        title: 'Norwich (NWI) Duplicate ADP',
         category: 'Airside Driving Permit',
-        airportCode: 'CWL',
-        airportName: 'Cardiff',
+        airportCode: 'NWI',
+        airportName: 'Norwich',
         engineerId: 'fse-alice',
         mode: 'FixedExpiry',
         intervalDays: 1095,
@@ -139,7 +139,7 @@ describe('Express REST API', () => {
         expiryDate: '2029-12-06',
       });
     expect(dupAdpRes.status).toBe(400);
-    expect(dupAdpRes.body.error).toMatch(/already holds an active CWL airside driving permit/i);
+    expect(dupAdpRes.body.error).toMatch(/already holds an active NWI airside driving permit/i);
   });
 
   it('handles active swipe, older backdated swipe, parked visit rejection, and confirmed unpark', async () => {
@@ -147,7 +147,7 @@ describe('Express REST API', () => {
 
     const alicePasses = store.getTimers({ engineerId: 'fse-alice', category: 'Airport Pass' });
     const lhr = alicePasses.find((p) => p.airportCode === 'LHR')!;
-    const manParked = alicePasses.find((p) => p.airportCode === 'MAN')!;
+    const manParked = alicePasses.find((p) => p.airportCode === 'CWL')!;
     expect(manParked.status).toBe('Parked');
 
     // Active swipe today
@@ -277,13 +277,13 @@ describe('Express REST API', () => {
 
     const created = await request(app).post('/api/users').send({
       name: 'Alex Taylor',
-      region: 'South East',
+      region: 'South',
       email: 'alex.taylor@example.test',
     });
     expect(created.status).toBe(201);
     expect(created.body.id).toMatch(/^fse-alex-taylor/);
     expect(created.body.name).toBe('Alex Taylor');
-    expect(created.body.region).toBe('South East');
+    expect(created.body.region).toBe('South');
     expect('role' in created.body).toBe(false);
 
     const list = await request(app).get('/api/users');
@@ -293,7 +293,7 @@ describe('Express REST API', () => {
 
     const dup = await request(app).post('/api/users').send({
       name: 'Alex Duplicate',
-      region: 'South East',
+      region: 'South',
       email: 'ALEX.TAYLOR@example.test',
     });
     expect(dup.status).toBe(400);

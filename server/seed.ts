@@ -41,38 +41,39 @@ const AIRPORTS: Array<{
   { code: 'STN', name: 'Stansted', intervalDays: 60, warningDays: 21 },
 ];
 
-const FSE_ROSTER: Array<{ id: string; name: string; region: string; reg: string }> = [
-  { id: 'fse-alice', name: 'Alice Carter', region: 'South East', reg: 'AB24 FSE' },
-  { id: 'fse-bob', name: 'Bob Singh', region: 'Midlands', reg: 'CD24 FSE' },
-  { id: 'fse-03', name: 'Callum Reid', region: 'Scotland', reg: 'EF23 FSE' },
-  { id: 'fse-04', name: 'Dina Kowalski', region: 'South East', reg: 'GH24 FSE' },
-  { id: 'fse-05', name: 'Ethan Wright', region: 'North West', reg: 'JK23 FSE' },
-  { id: 'fse-06', name: 'Fiona Gallagher', region: 'Scotland', reg: 'LM24 FSE' },
-  { id: 'fse-07', name: 'Gavin Hughes', region: 'South West', reg: 'NO23 FSE' },
-  { id: 'fse-08', name: 'Hannah Okafor', region: 'South East', reg: 'PQ24 FSE' },
-  { id: 'fse-09', name: 'Ian McAllister', region: 'Northern Ireland', reg: 'RS23 FSE' },
-  { id: 'fse-10', name: 'Jade Thornton', region: 'Midlands', reg: 'TU24 FSE' },
-  { id: 'fse-11', name: 'Kieran Walsh', region: 'North East', reg: 'VW23 FSE' },
-  { id: 'fse-12', name: 'Lauren Bennett', region: 'East Anglia', reg: 'XY24 FSE' },
-  { id: 'fse-13', name: 'Marcus Chen', region: 'South East', reg: 'AA25 FSE' },
-  { id: 'fse-14', name: 'Nadia Hussain', region: 'North West', reg: 'BB24 FSE' },
-  { id: 'fse-15', name: 'Owen Pritchard', region: 'South West', reg: 'CC23 FSE' },
-  { id: 'fse-16', name: 'Priya Nair', region: 'Midlands', reg: 'DD24 FSE' },
-  { id: 'fse-17', name: 'Quentin Brooks', region: 'South East', reg: 'EE23 FSE' },
-  { id: 'fse-18', name: 'Rachel Morris', region: 'Scotland', reg: 'FF24 FSE' },
-  { id: 'fse-19', name: 'Samir Patel', region: 'East Anglia', reg: 'GG23 FSE' },
-  { id: 'fse-20', name: 'Tessa Doyle', region: 'Northern Ireland', reg: 'HH24 FSE' },
-  { id: 'fse-21', name: 'Umar Farooq', region: 'North West', reg: 'JJ23 FSE' },
-  { id: 'fse-22', name: 'Victoria Shaw', region: 'North East', reg: 'KK24 FSE' },
-  { id: 'fse-23', name: 'Willie Fraser', region: 'Scotland', reg: 'LL23 FSE' },
-  { id: 'fse-24', name: 'Xander Bell', region: 'South West', reg: 'MM24 FSE' },
-  { id: 'fse-25', name: 'Yasmin Al-Mansoor', region: 'South East', reg: 'NN25 FSE' },
-  { id: 'fse-26', name: 'Zackary Cole', region: 'Midlands', reg: 'PP23 FSE' },
-  { id: 'fse-27', name: 'Amber Fletcher', region: 'North West', reg: 'QQ24 FSE' },
-  { id: 'fse-28', name: 'Benji Osei', region: 'East Anglia', reg: 'RR23 FSE' },
-  { id: 'fse-29', name: 'Chloe Maddox', region: 'North East', reg: 'SS24 FSE' },
-  { id: 'fse-30', name: 'Declan Byrne', region: 'Northern Ireland', reg: 'TT23 FSE' },
+/**
+ * Demo roster: 20 FSEs. Region is "North" (north of England, Scotland, Northern Ireland)
+ * or "South" (everywhere south of that, including the Midlands and Wales). Each FSE only holds
+ * airport passes at airports in their own region, except as noted for South/LHR below.
+ */
+const FSE_ROSTER: Array<{ id: string; name: string; region: 'North' | 'South'; reg: string }> = [
+  { id: 'fse-alice', name: 'Alice Carter', region: 'South', reg: 'AB24 FSE' },
+  { id: 'fse-bob', name: 'Bob Singh', region: 'South', reg: 'CD24 FSE' },
+  { id: 'fse-03', name: 'Callum Reid', region: 'North', reg: 'EF23 FSE' },
+  { id: 'fse-04', name: 'Dina Kowalski', region: 'South', reg: 'GH24 FSE' },
+  { id: 'fse-05', name: 'Ethan Wright', region: 'North', reg: 'JK23 FSE' },
+  { id: 'fse-06', name: 'Fiona Gallagher', region: 'North', reg: 'LM24 FSE' },
+  { id: 'fse-07', name: 'Gavin Hughes', region: 'South', reg: 'NO23 FSE' },
+  { id: 'fse-08', name: 'Hannah Okafor', region: 'South', reg: 'PQ24 FSE' },
+  { id: 'fse-09', name: 'Ian McAllister', region: 'North', reg: 'RS23 FSE' },
+  { id: 'fse-10', name: 'Jade Thornton', region: 'South', reg: 'TU24 FSE' },
+  { id: 'fse-11', name: 'Kieran Walsh', region: 'North', reg: 'VW23 FSE' },
+  { id: 'fse-12', name: 'Lauren Bennett', region: 'South', reg: 'XY24 FSE' },
+  { id: 'fse-13', name: 'Marcus Chen', region: 'South', reg: 'AA25 FSE' },
+  { id: 'fse-14', name: 'Nadia Hussain', region: 'North', reg: 'BB24 FSE' },
+  { id: 'fse-15', name: 'Owen Pritchard', region: 'South', reg: 'CC23 FSE' },
+  { id: 'fse-16', name: 'Priya Nair', region: 'South', reg: 'DD24 FSE' },
+  { id: 'fse-17', name: 'Quentin Brooks', region: 'South', reg: 'EE23 FSE' },
+  { id: 'fse-18', name: 'Samir Patel', region: 'South', reg: 'GG23 FSE' },
+  { id: 'fse-19', name: 'Tessa Doyle', region: 'North', reg: 'HH24 FSE' },
+  { id: 'fse-20', name: 'Victoria Shaw', region: 'North', reg: 'KK24 FSE' },
 ];
+
+/** Airports grouped by the region they serve. */
+const NORTH_AIRPORT_CODES = ['MAN', 'LBA', 'LPL', 'EDI', 'GLA', 'PIK', 'BFS'];
+const SOUTH_AIRPORT_CODES = ['LGW', 'STN', 'LTN', 'LCY', 'BRS', 'BHX', 'CWL', 'NWI'];
+/** South FSEs without a Heathrow pass or van permit (the rest of the South hold both). */
+const SOUTH_WITHOUT_LHR = new Set(['fse-17', 'fse-18']);
 
 export function buildDefaultTemplates(): TimerTemplate[] {
   return [
@@ -643,11 +644,10 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
   addAirportPass(alice, 'LGW', 8, { notes: 'South Terminal primary', backdatedByDays: 2 });
   addAirportPass(alice, 'STN', 2, { notes: 'Needs swipe visit this week' });
   addAirportPass(alice, 'BHX', 0, { notes: 'Parks tonight if not swiped today' });
-  addAirportPass(alice, 'MAN', -8, { notes: 'Parked while on annual leave — contact Pass Dept' });
+  addAirportPass(alice, 'CWL', -8, { notes: 'Parked while on annual leave — contact Pass Dept' });
   addAirportPass(alice, 'BRS', 48, { hadUnpark: true });
   addAirportPass(alice, 'LCY', 34, { notes: 'Docklands regional callout cover' });
   addAirportPass(alice, 'LTN', 4, { notes: 'Quick airside swipe required before weekend' });
-  addAirportPass(alice, 'EDI', -3, { notes: 'Parked after Scotland rota handoff' });
   // Airside Driving Permits (2)
   addAirsidePermit(alice, 'LGW', 'adp', 42, 'Apron & perimeter road permit — book refresher');
   addAirsidePermit(alice, 'BRS', 'adp', 610, 'Full airside apron driving permit');
@@ -686,18 +686,21 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
     notes: 'Gold skilled worker card for contractor sites',
   });
 
-  // Curated passes for Bob Singh (fse-bob) including Expired MOT & Parked 30d BFS pass
+  // Curated passes for Bob Singh (fse-bob) including Expired MOT & a Parked Norwich pass
   const bob = FSE_ROSTER[1];
   addAirportPass(bob, 'BHX', 38);
   addAirportPass(bob, 'LHR', 6);
   addAirportPass(bob, 'LGW', 25, { hadUnpark: true });
-  addAirportPass(bob, 'BFS', -4, { notes: '30-day Belfast window elapsed' });
+  addAirportPass(bob, 'NWI', -4, { notes: '60-day Norwich window elapsed' });
+  addAirsidePermit(bob, 'LHR', 'van-pass', 200, 'Heathrow van permit renewed');
   addComplianceItem(bob, 'mot', -5, 'MOT overdue — van off road until retest');
   addComplianceItem(bob, 'firstaid', 55);
   addComplianceItem(bob, 'clearance', 75, 'CTC renewal paperwork submitted');
   addComplianceItem(bob, 'pat', 14, 'Power tools and van chargers');
 
-  // Deterministic realistic distribution across the remaining 28 FSEs
+  // Deterministic realistic distribution across the remaining FSEs.
+  // North FSEs hold passes only at northern airports; South FSEs hold passes at southern
+  // airports and, apart from SOUTH_WITHOUT_LHR, a Heathrow pass and Heathrow van permit.
   const dayOffsets = [45, 32, 24, 18, 13, 10, 6, 4, 2, 1, 0, -3, -11, 52, 28, 16, 9, 5, 3, -6];
   const extraKinds: ComplianceKind[] = [
     'gsat',
@@ -712,13 +715,15 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
 
   for (let idx = 2; idx < FSE_ROSTER.length; idx++) {
     const fse = FSE_ROSTER[idx];
-    const passCount = 3 + (idx % 2); // 3 or 4 passes each
-    const startAirport = (idx * 3) % AIRPORTS.length;
+    const isNorth = fse.region === 'North';
+    const pool = isNorth ? NORTH_AIRPORT_CODES : SOUTH_AIRPORT_CODES;
+    const startAirport = (idx * 3) % pool.length;
+    const passCount = isNorth ? 3 + (idx % 2) : 2 + (idx % 2); // South adds Heathrow on top
 
     for (let p = 0; p < passCount; p++) {
-      const airport = AIRPORTS[(startAirport + p * 2) % AIRPORTS.length];
+      const airport = airportByCode.get(pool[(startAirport + p * 2) % pool.length])!;
       let offset = dayOffsets[(idx * 5 + p * 3) % dayOffsets.length];
-      // Clamp offset so 30d BFS doesn't get > 29d remaining
+      // Clamp offset so a short window never starts with more days remaining than it allows
       if (offset >= airport.intervalDays) {
         offset = airport.intervalDays - 3;
       }
@@ -726,6 +731,11 @@ export function buildSeedStore(today: string = todayIso()): StoreData {
         backdatedByDays: (idx + p) % 7 === 0 ? 3 : undefined,
         hadUnpark: (idx + p) % 11 === 0 && offset > 10,
       });
+    }
+
+    if (!isNorth && !SOUTH_WITHOUT_LHR.has(fse.id)) {
+      addAirportPass(fse, 'LHR', 10 + ((idx * 7) % 40));
+      addAirsidePermit(fse, 'LHR', 'van-pass', 60 + ((idx * 37) % 280), 'Heathrow van permit');
     }
 
     // Every FSE has a Van MOT, plus alternating Airside Safety / First Aid
