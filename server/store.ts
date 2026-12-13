@@ -77,10 +77,34 @@ function assertValidMode(mode: unknown): void {
   }
 }
 
+/** Upper bounds keep date arithmetic well inside the valid calendar range. */
+export const MAX_INTERVAL_DAYS = 3650;
+export const MAX_WARNING_DAYS = 365;
+
 function assertValidOptionalInterval(intervalDays: unknown): void {
   if (intervalDays === null || intervalDays === undefined) return;
-  if (typeof intervalDays !== 'number' || !Number.isInteger(intervalDays) || intervalDays <= 0) {
-    throw new DomainValidationError('intervalDays must be a positive integer when provided.');
+  if (
+    typeof intervalDays !== 'number' ||
+    !Number.isInteger(intervalDays) ||
+    intervalDays <= 0 ||
+    intervalDays > MAX_INTERVAL_DAYS
+  ) {
+    throw new DomainValidationError(
+      `intervalDays must be a whole number between 1 and ${MAX_INTERVAL_DAYS} when provided.`
+    );
+  }
+}
+
+function assertValidWarningDays(warningDays: unknown): void {
+  if (
+    typeof warningDays !== 'number' ||
+    !Number.isInteger(warningDays) ||
+    warningDays < 0 ||
+    warningDays > MAX_WARNING_DAYS
+  ) {
+    throw new DomainValidationError(
+      `warningDays must be a whole number between 0 and ${MAX_WARNING_DAYS}.`
+    );
   }
 }
 
@@ -305,7 +329,16 @@ export class JsonStore {
       .filter((item) =>
         filters.category && filters.category !== 'All' ? item.category === filters.category : true
       )
-      .map((item) => computeTimerStatus(item, today))
+      .flatMap((item) => {
+        // A record with unparseable dates (e.g. written by an older build) is skipped and logged
+        // rather than failing the whole list, so the rest of the tracker stays usable.
+        try {
+          return [computeTimerStatus(item, today)];
+        } catch (err) {
+          console.error(`[fse-pass-tracker] Skipping timer ${item.id} with invalid dates:`, err);
+          return [];
+        }
+      })
       .filter((item) => (filters.status ? matchesStatusFilter(item, filters.status) : true))
       .filter((item) => {
         if (!search) return true;
@@ -352,9 +385,7 @@ export class JsonStore {
     }
     this.assertNoDuplicateAirportPass(engineer.id, input.category, airportCode);
 
-    if (!Number.isInteger(input.warningDays) || input.warningDays < 0) {
-      throw new DomainValidationError('warningDays must be a non-negative integer.');
-    }
+    assertValidWarningDays(input.warningDays);
 
     const intervalDays = input.intervalDays ?? null;
     const { lastActivityDate, expiryDate } = resolveTimerSchedule(
@@ -449,9 +480,7 @@ export class JsonStore {
       input.intervalDays !== undefined ? input.intervalDays : item.intervalDays;
     assertValidOptionalInterval(nextIntervalDays);
     const nextWarningDays = input.warningDays ?? item.warningDays;
-    if (!Number.isInteger(nextWarningDays) || nextWarningDays < 0) {
-      throw new DomainValidationError('warningDays must be a non-negative integer.');
-    }
+    assertValidWarningDays(nextWarningDays);
 
     const { lastActivityDate: nextLastActivityDate, expiryDate: nextExpiryDate } =
       resolveTimerSchedule(
@@ -605,6 +634,16 @@ export class JsonStore {
         );
       })
       .sort((a, b) => b.loggedTimestamp.localeCompare(a.loggedTimestamp));
+  }
+
+  /** Copies the current store file aside before a destructive reset. Returns the backup path. */
+  backupBeforeReset(): string | null {
+    if (!fs.existsSync(this.filePath)) return null;
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    const backupPath = `${this.filePath}.pre-reset_${stamp}`;
+    fs.copyFileSync(this.filePath, backupPath);
+    fs.chmodSync(backupPath, 0o600);
+    return backupPath;
   }
 
   resetToSeed(): { ok: boolean; count: number } {

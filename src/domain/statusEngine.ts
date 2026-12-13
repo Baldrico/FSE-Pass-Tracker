@@ -77,7 +77,12 @@ export function addDays(isoDate: string, days: number): string {
     throw new DomainValidationError(`Days offset must be an integer, received ${days}.`);
   }
   const ms = parseIsoDateToUtcMs(isoDate) + days * MS_PER_DAY;
-  return formatUtcIsoDate(new Date(ms));
+  const result = new Date(ms);
+  // Dates outside JS Date range (or years outside 0001–9999) cannot be stored as YYYY-MM-DD.
+  if (!Number.isFinite(ms) || Number.isNaN(result.getTime()) || result.getUTCFullYear() > 9999 || result.getUTCFullYear() < 1) {
+    throw new DomainValidationError(`Date arithmetic from ${isoDate} by ${days} days is out of range.`);
+  }
+  return formatUtcIsoDate(result);
 }
 
 export function diffDays(targetIsoDate: string, baseIsoDate: string): number {
