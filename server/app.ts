@@ -119,8 +119,20 @@ export function createApp(store: JsonStore, options: CreateAppOptions = {}): exp
     res.json(entries);
   });
 
-  app.post('/api/seed/reset', (_req: Request, res: Response) => {
-    res.json(store.resetToSeed());
+  // Destructive: replaces all live data with demo seed data. Disabled unless explicitly enabled
+  // (ENABLE_SEED_RESET=true), and even then requires a confirmation header. Writes a backup first.
+  app.post('/api/seed/reset', (req: Request, res: Response) => {
+    if (process.env.ENABLE_SEED_RESET !== 'true') {
+      res.status(404).json({ error: 'API route not found' });
+      return;
+    }
+    if (req.header('x-confirm-reset') !== 'RESET-ALL-DATA') {
+      res.status(400).json({ error: 'Reset requires header x-confirm-reset: RESET-ALL-DATA.' });
+      return;
+    }
+    const backupPath = store.backupBeforeReset();
+    const result = store.resetToSeed();
+    res.json({ ...result, backupPath });
   });
 
   // Explicit JSON 404 for unknown /api routes before the SPA HTML fallback.
