@@ -581,6 +581,18 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(within(row).getByText('Archived')).toBeInTheDocument();
   });
 
+  it('closes admin dialogs with the Escape key', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
+
+    await user.click(screen.getByRole('button', { name: /^Settings$/i }));
+    await user.click(screen.getByRole('menuitem', { name: /Manage Templates/i }));
+    expect(await screen.findByRole('dialog', { name: /Pass Templates/i })).toBeInTheDocument();
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
   it('adds a location from the Locations modal and blocks removing one that has passes', async () => {
     const user = userEvent.setup();
     render(<App dataService={dataService} />);

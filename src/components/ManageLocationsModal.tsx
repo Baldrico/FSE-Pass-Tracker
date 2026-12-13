@@ -5,6 +5,7 @@
 import { Archive, ArchiveRestore, MapPin, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { LOCATION_KINDS, type CreateLocationInput, type SiteLocationSummary, type UpdateLocationInput } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ManageLocationsModalProps {
   locations: SiteLocationSummary[];
@@ -29,6 +30,7 @@ export function ManageLocationsModal({
   onUpdate,
   onDelete,
 }: ManageLocationsModalProps) {
+  useEscapeKey(onClose);
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [region, setRegion] = useState(existingRegions[0] ?? '');

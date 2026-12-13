@@ -9,6 +9,7 @@ import type {
   TrackerItemWithStatus,
   UserProfile,
 } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ManageUsersModalProps {
   users: UserProfile[];
@@ -29,6 +30,7 @@ export function ManageUsersModal({
   onCreate,
   onDelete,
 }: ManageUsersModalProps) {
+  useEscapeKey(onClose);
   const [tab, setTab] = useState<ModalTab>('add');
 
   // Add user state

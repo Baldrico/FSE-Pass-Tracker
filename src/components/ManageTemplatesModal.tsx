@@ -15,6 +15,7 @@ import {
   type TimerTemplate,
   type UpdateTemplateInput,
 } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface ManageTemplatesModalProps {
   templates: TimerTemplate[];
@@ -40,6 +41,7 @@ interface EditDraft {
 }
 
 export function ManageTemplatesModal({ templates, onClose, onCreate, onUpdate }: ManageTemplatesModalProps) {
+  useEscapeKey(onClose);
   const [name, setName] = useState('');
   const [category, setCategory] = useState<TimerCategory>(COMPLIANCE_CATEGORIES[0]);
   const [mode, setMode] = useState<TimerMode>('FixedExpiry');

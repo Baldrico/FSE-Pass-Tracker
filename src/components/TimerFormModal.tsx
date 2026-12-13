@@ -24,6 +24,7 @@ import {
   type UpdateTimerInput,
   type UserProfile,
 } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface TimerFormModalProps {
   existingItem?: TrackerItemWithStatus | null;
@@ -76,6 +77,7 @@ export function TimerFormModal({
   onUpdate,
   onArchive,
 }: TimerFormModalProps) {
+  useEscapeKey(onClose);
   const today = todayIso();
   const isEdit = Boolean(existingItem);
 

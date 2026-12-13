@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { CalendarCheck, UserCheck, X } from 'lucide-react';
 import { addDays, todayIso } from '../domain/statusEngine';
 import type { LogVisitInput, TrackerItemWithStatus } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface VisitModalProps {
   item: TrackerItemWithStatus;
@@ -14,6 +15,7 @@ interface VisitModalProps {
 }
 
 export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
+  useEscapeKey(onClose);
   const isParked = item.status === 'Parked';
   const today = todayIso();
   const firstName = item.engineerName.split(' ')[0] || item.engineerName;

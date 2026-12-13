@@ -6,6 +6,7 @@ import { useState, type FormEvent } from 'react';
 import { RefreshCw, UserCheck, X } from 'lucide-react';
 import { addDays, isValidIsoDate, todayIso } from '../domain/statusEngine';
 import type { RenewTimerInput, TrackerItemWithStatus } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface RenewModalProps {
   item: TrackerItemWithStatus;
@@ -14,6 +15,7 @@ interface RenewModalProps {
 }
 
 export function RenewModal({ item, onClose, onSubmit }: RenewModalProps) {
+  useEscapeKey(onClose);
   const today = todayIso();
   const intervalDays = item.intervalDays ?? 365;
   const defaultNewExpiry = addDays(today, intervalDays);

@@ -4,6 +4,7 @@
 import { Search, ShieldCheck, UserCheck, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { UserProfile } from '../types/tracker';
+import { useEscapeKey } from '../hooks/useEscapeKey';
 
 interface UserPickerModalProps {
   users: UserProfile[];
@@ -12,6 +13,7 @@ interface UserPickerModalProps {
 }
 
 export function UserPickerModal({ users, onSelect, onClose }: UserPickerModalProps) {
+  useEscapeKey(onClose);
   const [search, setSearch] = useState('');
 
   const filteredFseUsers = useMemo(() => {
