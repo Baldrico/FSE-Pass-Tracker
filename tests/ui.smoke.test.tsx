@@ -863,4 +863,22 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     expect(within(table).queryByText('Alice Carter')).not.toBeInTheDocument();
     expect(within(table).getAllByText('Callum Reid').length).toBeGreaterThan(0);
   });
+
+  it('limits Airport x FSE Grid columns to the selected region\'s airports', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-active-user');
+    render(<App dataService={dataService} />);
+
+    const grid = await screen.findByTestId('airport-fse-grid');
+    expect(within(grid).getByText('LHR')).toBeInTheDocument();
+    expect(within(grid).getByText('MAN')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Region Filter'), 'North');
+    expect(within(grid).queryByText('LHR')).not.toBeInTheDocument();
+    expect(within(grid).queryByText('LGW')).not.toBeInTheDocument();
+    expect(within(grid).getByText('MAN')).toBeInTheDocument();
+
+    await user.selectOptions(screen.getByLabelText('Region Filter'), 'All');
+    expect(within(grid).getByText('LHR')).toBeInTheDocument();
+  });
 });

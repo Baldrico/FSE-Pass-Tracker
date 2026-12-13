@@ -366,12 +366,27 @@ export function RrcMatrixPage({
     downloadCsv(`fse-dispatch-${todayIso()}.csv`, toCsv([CSV_HEADER, ...rows]));
   };
 
+  /**
+   * Grid columns: all airports, or just the airports where the selected region holds airside
+   * passes, so a North view doesn't show empty South columns.
+   */
+  const regionAirportCodes = useMemo(() => {
+    if (regionFilter === 'All') return null;
+    return new Set(
+      scopedTimers
+        .filter((t) => isAirsideCategory(t.category) && t.airportCode)
+        .map((t) => t.airportCode!.toUpperCase())
+    );
+  }, [scopedTimers, regionFilter]);
+
   const visibleAirports = useMemo(
     () =>
-      airportFilter === 'All'
-        ? airportOptions
-        : airportOptions.filter((a) => a.code === airportFilter),
-    [airportOptions, airportFilter]
+      airportOptions.filter(
+        (a) =>
+          (airportFilter === 'All' || a.code === airportFilter) &&
+          (regionAirportCodes === null || regionAirportCodes.has(a.code))
+      ),
+    [airportOptions, airportFilter, regionAirportCodes]
   );
 
   const passLookup = useMemo(() => {
