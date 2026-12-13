@@ -48,7 +48,7 @@ export function TopBar({
   );
 
   return (
-    <header className="sticky top-0 z-30 border-t-[3px] border-t-primary border-b border-line bg-surface/95 backdrop-blur">
+    <header className="print:hidden sticky top-0 z-30 border-t-[3px] border-t-primary border-b border-line bg-surface/95 backdrop-blur">
       <div className="mx-auto max-w-7xl px-4 py-3">
         <div className="flex flex-wrap items-center gap-x-6 gap-y-3">
           <button
@@ -91,11 +91,39 @@ export function TopBar({
           </nav>
 
           <div className="ml-auto flex flex-wrap items-center gap-2">
+            <span
+              data-testid="view-mode-chip"
+              className={`inline-flex min-h-[36px] items-center gap-2 rounded-full px-3 text-sm font-semibold ${
+                activeUser ? 'bg-sunken text-ink ring-1 ring-line' : 'text-muted ring-1 ring-line-strong'
+              }`}
+            >
+              {activeUser ? (
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-6 w-6 items-center justify-center rounded-full bg-primary text-[11px] font-bold text-primary-fg"
+                  >
+                    {activeUser.name
+                      .split(' ')
+                      .map((part) => part[0])
+                      .slice(0, 2)
+                      .join('')
+                      .toUpperCase()}
+                  </span>
+                  <span>
+                    Viewing as <b>{activeUser.name}</b>
+                    {activeUser.region && <span className="font-normal text-muted"> · {activeUser.region}</span>}
+                  </span>
+                </>
+              ) : (
+                <span>RRC view · read-only</span>
+              )}
+            </span>
             <label
               htmlFor="active-user-select"
               className="text-xs font-medium whitespace-nowrap text-muted"
             >
-              Active User
+              Switch FSE
             </label>
             <select
               id="active-user-select"

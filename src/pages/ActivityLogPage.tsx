@@ -51,12 +51,17 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
   const [engineerFilter, setEngineerFilter] = useState('');
   const [actionFilter, setActionFilter] = useState<ActivityActionType | 'All'>('All');
   const [search, setSearch] = useState('');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return entries.filter((e) => {
       if (engineerFilter && e.engineerId !== engineerFilter) return false;
       if (actionFilter !== 'All' && e.actionType !== actionFilter) return false;
+      // Filter on the date the activity happened, not the date it was logged.
+      if (dateFrom && e.activityDate < dateFrom) return false;
+      if (dateTo && e.activityDate > dateTo) return false;
       if (!q) return true;
       return (
         e.itemTitle.toLowerCase().includes(q) ||
@@ -66,7 +71,7 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
         e.notes.toLowerCase().includes(q)
       );
     });
-  }, [entries, engineerFilter, actionFilter, search]);
+  }, [entries, engineerFilter, actionFilter, search, dateFrom, dateTo]);
 
   const groups = useMemo(() => {
     const map = new Map<string, ActivityLogEntry[]>();
@@ -136,6 +141,46 @@ export function ActivityLogPage({ entries, users }: ActivityLogPageProps) {
           <option value="Updated">Updated</option>
           <option value="Archived">Archived</option>
         </select>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <label htmlFor="log-date-from" className="font-medium text-ink-2">
+          Activity from
+        </label>
+        <input
+          id="log-date-from"
+          type="date"
+          value={dateFrom}
+          max={dateTo || undefined}
+          onChange={(e) => setDateFrom(e.target.value)}
+          className={CONTROL_CLASS}
+        />
+        <label htmlFor="log-date-to" className="font-medium text-ink-2">
+          to
+        </label>
+        <input
+          id="log-date-to"
+          type="date"
+          value={dateTo}
+          min={dateFrom || undefined}
+          onChange={(e) => setDateTo(e.target.value)}
+          className={CONTROL_CLASS}
+        />
+        {(dateFrom || dateTo) && (
+          <button
+            type="button"
+            onClick={() => {
+              setDateFrom('');
+              setDateTo('');
+            }}
+            className={`${CONTROL_CLASS} font-medium hover:bg-sunken`}
+          >
+            Clear dates
+          </button>
+        )}
+        <span className="ml-auto text-xs text-muted" aria-live="polite">
+          Showing {filtered.length} of {entries.length} entries
+        </span>
       </div>
 
       <div className="overflow-x-auto rounded-xl border border-line bg-surface">

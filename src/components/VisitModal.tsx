@@ -4,7 +4,7 @@
  */
 import { useState, type FormEvent } from 'react';
 import { AlertTriangle, CalendarCheck, UserCheck, X } from 'lucide-react';
-import { todayIso } from '../domain/statusEngine';
+import { addDays, todayIso } from '../domain/statusEngine';
 import type { LogVisitInput, TrackerItemWithStatus } from '../types/tracker';
 
 interface VisitModalProps {
@@ -21,12 +21,20 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
   const [activityDate, setActivityDate] = useState(today);
   const [notes, setNotes] = useState('');
   const [unparkConfirmed, setUnparkConfirmed] = useState(false);
+  const [confirmBackdate, setConfirmBackdate] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  /** Visits older than two weeks are easy to mistype, so they need a second press to save. */
+  const isOldVisit = !isParked && activityDate < addDays(today, -14);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError(null);
+    if (isOldVisit && !confirmBackdate) {
+      setConfirmBackdate(true);
+      return;
+    }
     setSubmitting(true);
     try {
       await onSubmit({
@@ -101,7 +109,10 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
               required
               max={today}
               value={activityDate}
-              onChange={(e) => setActivityDate(e.target.value)}
+              onChange={(e) => {
+                setConfirmBackdate(false);
+                setActivityDate(e.target.value);
+              }}
               className="mt-1 block min-h-[44px] w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
             />
             <p className="mt-1 text-xs text-slate-500">
@@ -142,6 +153,15 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
             </label>
           )}
 
+          {confirmBackdate && (
+            <div
+              role="alert"
+              className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-sm text-amber-900"
+            >
+              This visit is more than 14 days ago. Check the date, then press the button again to confirm.
+            </div>
+          )}
+
           {error && (
             <div className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
               {error}
@@ -165,7 +185,9 @@ export function VisitModal({ item, onClose, onSubmit }: VisitModalProps) {
                 ? 'Saving...'
                 : isParked
                   ? `Confirm Unpark for ${firstName}`
-                  : `Save Visit for ${firstName}`}
+                  : confirmBackdate
+                    ? 'Confirm older visit date'
+                    : `Save Visit for ${firstName}`}
             </button>
           </div>
         </form>

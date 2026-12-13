@@ -1,8 +1,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildSeedStore } from '../server/seed';
 import { App } from '../src/App';
 import {
@@ -22,6 +22,7 @@ import type {
   RenewTimerInput,
   TimerFilter,
   TrackerItem,
+  UndoVisitInput,
   UpdateTimerInput,
   UserProfile,
 } from '../src/types/tracker';
@@ -139,6 +140,30 @@ function createInMemoryDataService(): IDataService {
       const item = data.items.find((i) => i.id === id)!;
       item.isArchived = true;
       item.updatedBy = actor.name;
+    },
+    undoVisit: async (id: string, input: UndoVisitInput, actor: ActorContext) => {
+      const item = data.items.find((i) => i.id === id)!;
+      item.lastActivityDate = input.restoreLastActivityDate;
+      item.expiryDate = addDays(input.restoreLastActivityDate, item.intervalDays ?? 0);
+      item.updatedBy = actor.name;
+      data.auditLog.unshift({
+        id: `mem-audit-${seq++}`,
+        trackerItemId: item.id,
+        itemTitle: item.title,
+        category: item.category,
+        airportCode: item.airportCode,
+        engineerId: item.engineerId,
+        engineerName: item.engineerName,
+        actionType: 'Updated',
+        activityDate: today,
+        loggedTimestamp: new Date().toISOString(),
+        loggedById: actor.id,
+        loggedByName: actor.name,
+        previousExpiryDate: null,
+        newExpiryDate: item.expiryDate,
+        notes: `Undo of airside visit dated ${input.visitDate}.`,
+      });
+      return computeTimerStatus(item, today);
     },
     logVisit: async (id: string, input: LogVisitInput, actor: ActorContext) => {
       const item = data.items.find((i) => i.id === id)!;
@@ -681,5 +706,122 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     const createdRow = (await screen.findByText(/Exeter \(EXT\) Airside Pass/i)).closest('tr')!;
     expect(within(createdRow).getByText(/^Created$/i)).toBeInTheDocument();
     expect(within(createdRow).queryByText(/Backdated/i)).not.toBeInTheDocument();
+  });
+  it('offers Undo after a one-tap visit and reverts it through the toast', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    const stnHeading = await screen.findByRole('heading', {
+      name: /Stansted \(STN\) Airside Pass/i,
+    });
+    const stnCard = stnHeading.closest('article')!;
+    await user.click(within(stnCard).getByRole('button', { name: /Log Visit Today/i }));
+    await user.click(within(stnCard).getByRole('button', { name: /Confirm for Alice Carter/i }));
+
+    const toast = await screen.findByRole('status');
+    expect(toast).toHaveTextContent(/Logged today's visit/i);
+    await user.click(within(toast).getByRole('button', { name: 'Undo' }));
+
+    expect(await screen.findByText(/Undid visit for Stansted/i)).toBeInTheDocument();
+  });
+
+  it('requires a second press to save a visit dated more than 14 days ago', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    const stnHeading = await screen.findByRole('heading', {
+      name: /Stansted \(STN\) Airside Pass/i,
+    });
+    const stnCard = stnHeading.closest('article')!;
+    await user.click(within(stnCard).getByRole('button', { name: /^Backdate$/i }));
+
+    const dateInput = document.getElementById('visit-date') as HTMLInputElement;
+    fireEvent.change(dateInput, { target: { value: addDays(todayIso(), -30) } });
+    await user.click(screen.getByRole('button', { name: /Save Visit for Alice/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/more than 14 days ago/i);
+    await user.click(screen.getByRole('button', { name: /Confirm older visit date/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('sorts Dispatch Table columns, groups rows by engineer and exports the visible rows as CSV', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-active-user');
+    const createObjectURL = vi.fn((_blob: Blob) => 'blob:mock-csv');
+    const revokeObjectURL = vi.fn();
+    const originalCreate = URL.createObjectURL;
+    const originalRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = createObjectURL;
+    URL.revokeObjectURL = revokeObjectURL;
+    // jsdom cannot navigate to blob URLs; stub the synthetic download click.
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+    try {
+      render(<App dataService={dataService} />);
+      await screen.findByRole('heading', { name: /RRC Dispatch/i });
+
+      const engineerHeader = screen.getByRole('button', { name: /^Engineer/i }).closest('th')!;
+      await user.click(screen.getByRole('button', { name: /^Engineer/i }));
+      expect(engineerHeader).toHaveAttribute('aria-sort', 'ascending');
+      await user.click(screen.getByRole('button', { name: /^Engineer/i }));
+      expect(engineerHeader).toHaveAttribute('aria-sort', 'descending');
+
+      await user.selectOptions(screen.getByLabelText('Group by'), 'engineer');
+      expect(document.querySelectorAll('th[scope="colgroup"]').length).toBeGreaterThan(0);
+
+      await user.click(screen.getByRole('button', { name: /Export CSV/i }));
+      expect(createObjectURL).toHaveBeenCalledTimes(1);
+      expect(createObjectURL.mock.calls[0][0]).toBeInstanceOf(Blob);
+    } finally {
+      URL.createObjectURL = originalCreate;
+      URL.revokeObjectURL = originalRevoke;
+      clickSpy.mockRestore();
+    }
+  });
+
+  it('shows the current viewing mode in the top bar', async () => {
+    localStorage.removeItem('fse-active-user');
+    render(<App dataService={dataService} />);
+    expect(await screen.findByTestId('view-mode-chip')).toHaveTextContent(/RRC view · read-only/i);
+  });
+
+  it('filters the Activity Log by activity date range and clears it', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+    await user.click(await screen.findByRole('button', { name: /Activity Log/i }));
+
+    const counter = await screen.findByText(/Showing \d+ of \d+ entries/i);
+    const total = counter.textContent;
+
+    fireEvent.change(screen.getByLabelText('Activity from'), { target: { value: '2999-01-01' } });
+    expect(await screen.findByText(/Showing 0 of \d+ entries/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Clear dates/i }));
+    expect(await screen.findByText(total!)).toBeInTheDocument();
+  });
+
+  it('asks for a second press before a renewal shortens the current expiry', async () => {
+    const user = userEvent.setup();
+    render(<App dataService={dataService} />);
+
+    const renewButtons = await screen.findAllByRole('button', { name: /^Renew$/i });
+    await user.click(renewButtons[0]);
+
+    const currentExpiry = /Current expiry: (\d{4}-\d{2}-\d{2})/.exec(
+      document.querySelector('#renew-expiry')!.closest('form')!.textContent ?? ''
+    );
+    // Move the completion date back so the shorter expiry still satisfies the form's min constraint.
+    fireEvent.change(document.getElementById('renew-completion') as HTMLInputElement, {
+      target: { value: addDays(todayIso(), -400) },
+    });
+    const expiryInput = document.getElementById('renew-expiry') as HTMLInputElement;
+    fireEvent.change(expiryInput, { target: { value: addDays(currentExpiry![1], -1) } });
+    expect(screen.getByText(/earlier than the current expiry/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Save Renewal for/i }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(/earlier than the current one/i);
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Confirm shorter expiry/i }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
   });
 });

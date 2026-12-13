@@ -31,6 +31,12 @@ interface AppProps {
   dataService?: IDataService;
 }
 
+interface ToastState {
+  message: string;
+  actionLabel?: string;
+  onAction?: () => void;
+}
+
 interface FormModalState {
   existingItem: TrackerItemWithStatus | null;
   defaultEngineerId: string;
@@ -79,10 +85,9 @@ export function App({ dataService = apiDataService }: AppProps) {
   const [pendingTabAfterPick, setPendingTabAfterPick] = useState<AppTab | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<ToastState | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const toastTimerRef = useRef<number | null>(null);
-  const actionErrorRef = useRef<HTMLDivElement | null>(null);
 
   const [visitModalItem, setVisitModalItem] = useState<TrackerItemWithStatus | null>(null);
   const [renewModalItem, setRenewModalItem] = useState<TrackerItemWithStatus | null>(null);
@@ -103,24 +108,19 @@ export function App({ dataService = apiDataService }: AppProps) {
     setToast(null);
   }, []);
 
-  const showToast = useCallback((message: string) => {
+  /** Shows a transient confirmation; an optional action (e.g. Undo) stays available a little longer. */
+  const showToast = useCallback((message: string, action?: { label: string; run: () => void }) => {
     if (toastTimerRef.current !== null) {
       window.clearTimeout(toastTimerRef.current);
     }
-    setToast(message);
+    setToast({ message, actionLabel: action?.label, onAction: action?.run });
     toastTimerRef.current = window.setTimeout(() => {
       toastTimerRef.current = null;
       setToast(null);
-    }, 4000);
+    }, action ? 8000 : 4000);
   }, []);
 
   useEffect(() => clearToast, [clearToast]);
-
-  useEffect(() => {
-    if (actionError) {
-      actionErrorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-    }
-  }, [actionError]);
 
   const handleResetSession = useCallback(() => {
     clearSavedUserId();
@@ -157,6 +157,7 @@ export function App({ dataService = apiDataService }: AppProps) {
     const [t, log] = await Promise.all([dataService.getTimers(), dataService.getAuditLog()]);
     setTimers(t);
     setAuditLog(log);
+    return t;
   }, [dataService]);
 
   useEffect(() => {
@@ -254,20 +255,64 @@ export function App({ dataService = apiDataService }: AppProps) {
     setPendingTabAfterPick(null);
   }, []);
 
+  const handleUndoVisit = async (undo: {
+    id: string;
+    title: string;
+    visitDate: string;
+    restoreLastActivityDate: string;
+    expectedUpdatedAt: string;
+  }) => {
+    if (!actor) return;
+    setActionError(null);
+    try {
+      await dataService.undoVisit(
+        undo.id,
+        {
+          expectedUpdatedAt: undo.expectedUpdatedAt,
+          visitDate: undo.visitDate,
+          restoreLastActivityDate: undo.restoreLastActivityDate,
+        },
+        actor
+      );
+      await refreshTimersAndAudit();
+      showToast(`Undid visit for ${undo.title}`);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : 'Failed to undo visit.');
+    }
+  };
+
   const handleLogVisitToday = async (item: TrackerItemWithStatus) => {
     if (!actor) {
       setUserPickerOpen(true);
       return;
     }
     setActionError(null);
+    const visitDate = todayIso();
+    const restoreLastActivityDate = item.lastActivityDate;
     try {
       await dataService.logVisit(
         item.id,
-        { activityDate: todayIso(), notes: 'One-tap visit logged today' },
+        { activityDate: visitDate, notes: 'One-tap visit logged today' },
         actor
       );
-      await refreshTimersAndAudit();
-      showToast(`Logged today's visit for ${item.title} (${item.engineerName})`);
+      const latest = await refreshTimersAndAudit();
+      const updated = latest.find((t) => t.id === item.id);
+      const message = `Logged today's visit for ${item.title} (${item.engineerName})`;
+      if (updated && restoreLastActivityDate && restoreLastActivityDate !== visitDate) {
+        showToast(message, {
+          label: 'Undo',
+          run: () =>
+            void handleUndoVisit({
+              id: item.id,
+              title: item.title,
+              visitDate,
+              restoreLastActivityDate,
+              expectedUpdatedAt: updated.updatedAt,
+            }),
+        });
+      } else {
+        showToast(message);
+      }
     } catch (err) {
       setActionError(err instanceof Error ? err.message : 'Failed to log visit.');
     }
@@ -380,32 +425,6 @@ export function App({ dataService = apiDataService }: AppProps) {
       />
 
       <main className="mx-auto max-w-7xl px-4 pt-8 pb-12">
-        {actionError && (
-          <div
-            ref={actionErrorRef}
-            role="alert"
-            className="tier-red mb-4 flex items-center justify-between rounded-lg px-4 py-2.5 text-sm font-medium"
-          >
-            <span>{actionError}</span>
-            <button
-              type="button"
-              onClick={() => setActionError(null)}
-              className="ml-4 min-h-[44px] text-xs font-semibold underline"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
-
-        {toast && (
-          <div
-            role="status"
-            className="tier-green mb-4 rounded-lg px-4 py-2.5 text-sm font-medium"
-          >
-            {toast}
-          </div>
-        )}
-
         {activeTab === 'my-timers' && activeUser && (
           <MyTimersPage
             activeUser={activeUser}
@@ -435,6 +454,58 @@ export function App({ dataService = apiDataService }: AppProps) {
           <ActivityLogPage entries={auditLog} users={users} />
         )}
       </main>
+
+      {/* Floating notification stack: stays in view wherever the page is scrolled. */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-4 z-50 flex flex-col items-center gap-2 px-4 print:hidden">
+        {actionError && (
+          <div
+            role="alert"
+            className="tier-red pointer-events-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm font-medium shadow-lg"
+          >
+            <span>{actionError}</span>
+            <button
+              type="button"
+              onClick={() => setActionError(null)}
+              className="min-h-[44px] shrink-0 px-2 text-xs font-semibold underline"
+            >
+              Dismiss
+            </button>
+          </div>
+        )}
+
+        {toast && (
+          <div
+            role="status"
+            className="tier-green pointer-events-auto flex w-full max-w-xl items-center justify-between gap-3 rounded-lg px-4 py-2.5 text-sm font-medium shadow-lg"
+          >
+            <span>{toast.message}</span>
+            <span className="flex shrink-0 items-center gap-1">
+              {toast.onAction && toast.actionLabel && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const run = toast.onAction;
+                    clearToast();
+                    run?.();
+                  }}
+                  className="min-h-[44px] rounded px-3 font-bold underline"
+                >
+                  {toast.actionLabel}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={clearToast}
+                aria-label="Dismiss notification"
+                className="min-h-[44px] px-2 text-xs font-semibold underline"
+              >
+                Dismiss
+              </button>
+            </span>
+          </div>
+        )}
+      </div>
+
 
       {visitModalItem && activeUser && (
         <VisitModal
