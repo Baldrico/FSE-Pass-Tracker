@@ -344,6 +344,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
 
     const airportFilter = await screen.findByLabelText(/Airport Filter/i);
+    await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
     await user.selectOptions(airportFilter, 'LGW');
 
     await waitFor(() => {
@@ -598,6 +599,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     await screen.findByText(/Heathrow \(LHR\) Airside Pass/i);
 
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+    await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
     await user.selectOptions(screen.getByLabelText(/Airport Filter/i), 'LHR');
 
     // Both ADP and Van Pass appear in Dispatch Table under default All Airside Passes
@@ -693,6 +695,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     // Custom airport EXT appears in RRC Matrix filter and grid
     await user.click(screen.getByRole('button', { name: /RRC Matrix/i }));
+    await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
     const airportFilter = await screen.findByLabelText(/Airport Filter/i);
     await user.selectOptions(airportFilter, 'EXT');
     expect(screen.getByText(/Exeter \(EXT\) Airside Pass/i)).toBeInTheDocument();
@@ -758,6 +761,7 @@ describe('FSE Pass Tracker UI smoke tests', () => {
     try {
       render(<App dataService={dataService} />);
       await screen.findByRole('heading', { name: /RRC Dispatch/i });
+      await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
 
       const engineerHeader = screen.getByRole('button', { name: /^Engineer/i }).closest('th')!;
       await user.click(screen.getByRole('button', { name: /^Engineer/i }));
@@ -823,5 +827,20 @@ describe('FSE Pass Tracker UI smoke tests', () => {
 
     await user.click(screen.getByRole('button', { name: /Confirm shorter expiry/i }));
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+  });
+
+  it('opens the RRC Matrix on the Airport x FSE Grid and shows Export CSV only in the Dispatch Table', async () => {
+    const user = userEvent.setup();
+    localStorage.removeItem('fse-active-user');
+    render(<App dataService={dataService} />);
+
+    expect(await screen.findByTestId('airport-fse-grid')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Export CSV/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Dispatch Table/i }));
+    expect(screen.getByRole('button', { name: /Export CSV/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Airport × FSE Grid/i }));
+    expect(screen.queryByRole('button', { name: /Export CSV/i })).not.toBeInTheDocument();
   });
 });

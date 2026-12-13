@@ -195,7 +195,7 @@ export function RrcMatrixPage({
   timers,
   quickFilter,
 }: RrcMatrixPageProps) {
-  const [viewMode, setViewMode] = useState<ViewMode>('table');
+  const [viewMode, setViewMode] = useState<ViewMode>('grid');
   const [airportFilter, setAirportFilter] = useState<string>('All');
   const [categoryFilter, setCategoryFilter] = useState<MatrixCategoryOption>(
     quickFilter ? 'All' : 'Airside All'
@@ -517,20 +517,18 @@ export function RrcMatrixPage({
             </select>
           )}
 
-          <button
-            type="button"
-            onClick={handleExportCsv}
-            disabled={viewMode !== 'table' || filteredTimers.length === 0}
-            title={
-              viewMode === 'table'
-                ? 'Download the rows currently shown as a CSV spreadsheet'
-                : 'Switch to Dispatch Table to export'
-            }
-            className={`${CONTROL_CLASS} inline-flex items-center gap-1.5 font-medium hover:bg-sunken print:hidden`}
-          >
-            <Download className="h-4 w-4" aria-hidden="true" />
-            Export CSV
-          </button>
+          {viewMode === 'table' && (
+            <button
+              type="button"
+              onClick={handleExportCsv}
+              disabled={filteredTimers.length === 0}
+              title="Download the rows currently shown as a CSV spreadsheet"
+              className={`${CONTROL_CLASS} inline-flex items-center gap-1.5 font-medium hover:bg-sunken print:hidden`}
+            >
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Export CSV
+            </button>
+          )}
 
           <button
             type="button"
